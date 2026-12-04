@@ -731,7 +731,6 @@ function PaymentDetailModal({ payment, onClose, onNavigateToOrder }: PaymentDeta
 
   const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null)
   const [editReceiptFile, setEditReceiptFile] = useState<File | null>(null)
-  const [editReceiptPreviewUrl, setEditReceiptPreviewUrl] = useState<string | null>(null)
   const [editReceiptError, setEditReceiptError] = useState('')
   const [uploadingReceipt, setUploadingReceipt] = useState(false)
 
@@ -760,7 +759,6 @@ function PaymentDetailModal({ payment, onClose, onNavigateToOrder }: PaymentDeta
       await queryClient.invalidateQueries({ queryKey: ['payments'] })
       setEditingPaymentId(null)
       setEditReceiptFile(null)
-      setEditReceiptPreviewUrl(null)
       setEditReceiptError('')
     },
     onError: (err: any) => {
@@ -780,14 +778,12 @@ function PaymentDetailModal({ payment, onClose, onNavigateToOrder }: PaymentDeta
   const handleStartEditReceipt = (p: OrderPayment) => {
     setEditingPaymentId(p.id)
     setEditReceiptFile(null)
-    setEditReceiptPreviewUrl(null)
     setEditReceiptError('')
   }
 
   const handleCancelEditReceipt = () => {
     setEditingPaymentId(null)
     setEditReceiptFile(null)
-    setEditReceiptPreviewUrl(null)
     setEditReceiptError('')
   }
 
@@ -927,12 +923,10 @@ function PaymentDetailModal({ payment, onClose, onNavigateToOrder }: PaymentDeta
                           currentFileType={editReceiptFile?.type === 'application/pdf' ? 'pdf' : 'image'}
                           onImageSelect={(file) => {
                             setEditReceiptFile(file)
-                            setEditReceiptPreviewUrl(null)
                             setEditReceiptError('')
                           }}
                           onImageRemove={() => {
                             setEditReceiptFile(null)
-                            setEditReceiptPreviewUrl(null)
                           }}
                           loading={uploadingReceipt}
                           disabled={uploadingReceipt || updateReceiptMutation.isPending}
@@ -979,12 +973,10 @@ function PaymentDetailModal({ payment, onClose, onNavigateToOrder }: PaymentDeta
                           currentFileType={editReceiptFile?.type === 'application/pdf' ? 'pdf' : 'image'}
                           onImageSelect={(file) => {
                             setEditReceiptFile(file)
-                            setEditReceiptPreviewUrl(null)
                             setEditReceiptError('')
                           }}
                           onImageRemove={() => {
                             setEditReceiptFile(null)
-                            setEditReceiptPreviewUrl(null)
                           }}
                           loading={uploadingReceipt}
                           disabled={uploadingReceipt || updateReceiptMutation.isPending}
