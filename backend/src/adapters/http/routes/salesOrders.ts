@@ -1019,7 +1019,7 @@ export async function registerSalesOrderRoutes(app: FastifyInstance): Promise<vo
           paymentReceiptPhotoUrl: true,
           paymentReceiptPhotoKey: true,
           createdAt: true,
-          paidBy: { select: { fullName: true, email: true } },
+          paidBy: { select: { id: true, fullName: true, email: true } },
         },
       })
 
@@ -1032,10 +1032,117 @@ export async function registerSalesOrderRoutes(app: FastifyInstance): Promise<vo
         paymentReceiptPhotoUrl: p.paymentReceiptPhotoUrl,
         paymentReceiptPhotoKey: p.paymentReceiptPhotoKey,
         createdAt: p.createdAt.toISOString(),
+        paidById: p.paidBy?.id ?? null,
         paidByName: p.paidBy ? ((p.paidBy.fullName ?? '').trim() || p.paidBy.email) : null,
       }))
 
       return reply.send({ items })
+    },
+  )
+
+  const updatePaymentReceiptSchema = z.object({
+    paymentReceiptType: z.enum(['CASH', 'TRANSFER_QR', 'CHECK']).nullable().optional(),
+    paymentReceiptRef: z.string().trim().max(120).nullable().optional(),
+    paymentReceiptPhotoUrl: z.string().trim().max(2000).nullable().optional(),
+    paymentReceiptPhotoKey: z.string().trim().max(500).nullable().optional(),
+  })
+
+  app.patch(
+    '/api/v1/sales/orders/:id/payments/:paymentId/receipt',
+    {
+      preHandler: [requireAuth(), requireModuleEnabled(db, 'SALES'), requirePermission(Permissions.SalesOrderWrite)],
+    },
+    async (request, reply) => {
+      const orderId = (request.params as any).id as string
+      const paymentId = (request.params as any).paymentId as string
+      const parsed = updatePaymentReceiptSchema.safeParse(request.body)
+      if (!parsed.success) return reply.status(400).send({ message: 'Invalid request', issues: parsed.error.issues })
+
+      const tenantId = request.auth!.tenantId
+      const userId = request.auth!.userId
+
+      if (branchDepartmentsOfMissing(request)) {
+        return reply.status(409).send({ message: 'Seleccione su sucursal antes de continuar' })
+      }
+      const branchDepartments = branchDepartmentsOf(request)
+
+      const order = await db.salesOrder.findFirst({
+        where: {
+          id: orderId,
+          tenantId,
+          ...(branchDepartments
+            ? {
+                OR: [
+                  { deliveryDepartment: { in: branchDepartments, mode: 'insensitive' as const } },
+                  { AND: [{ OR: [{ deliveryDepartment: null }, { deliveryDepartment: '' }] }, { customer: { department: { in: branchDepartments, mode: 'insensitive' } } }] },
+                ],
+              }
+            : {}),
+        },
+        select: { id: true },
+      })
+      if (!order) return reply.status(404).send({ message: 'Not found' })
+
+      const payment = await db.salesOrderPayment.findFirst({
+        where: { id: paymentId, tenantId, salesOrderId: orderId },
+        select: { id: true, paidById: true, paymentReceiptType: true, paymentReceiptRef: true, paymentReceiptPhotoUrl: true, paymentReceiptPhotoKey: true },
+      })
+      if (!payment) return reply.status(404).send({ message: 'Not found' })
+      if (payment.paidById !== userId) {
+        return reply.status(403).send({ message: 'Solo el usuario que registró el pago puede cambiar el comprobante' })
+      }
+
+      const body = parsed.data
+      const nextPhotoUrl = body.paymentReceiptPhotoUrl !== undefined ? (body.paymentReceiptPhotoUrl || null) : payment.paymentReceiptPhotoUrl
+      const nextPhotoKey = body.paymentReceiptPhotoKey !== undefined ? (body.paymentReceiptPhotoKey || null) : payment.paymentReceiptPhotoKey
+      if ((nextPhotoUrl && !nextPhotoKey) || (!nextPhotoUrl && nextPhotoKey)) {
+        return reply.status(400).send({ message: 'photoUrl and photoKey must be provided together' })
+      }
+
+      const updated = await db.salesOrderPayment.update({
+        where: { id: paymentId },
+        data: {
+          ...(body.paymentReceiptType !== undefined ? { paymentReceiptType: body.paymentReceiptType } : {}),
+          ...(body.paymentReceiptRef !== undefined ? { paymentReceiptRef: body.paymentReceiptRef || null } : {}),
+          ...(body.paymentReceiptPhotoUrl !== undefined ? { paymentReceiptPhotoUrl: body.paymentReceiptPhotoUrl || null } : {}),
+          ...(body.paymentReceiptPhotoKey !== undefined ? { paymentReceiptPhotoKey: body.paymentReceiptPhotoKey || null } : {}),
+        },
+        select: {
+          id: true,
+          amount: true,
+          paymentMode: true,
+          paymentReceiptType: true,
+          paymentReceiptRef: true,
+          paymentReceiptPhotoUrl: true,
+          paymentReceiptPhotoKey: true,
+          createdAt: true,
+          paidBy: { select: { id: true, fullName: true, email: true } },
+        },
+      })
+
+      await audit.append({
+        tenantId,
+        actorUserId: userId,
+        action: 'sales.order.payment.receipt.update',
+        entityType: 'SalesOrderPayment',
+        entityId: paymentId,
+        before: payment,
+        after: updated,
+        metadata: { orderId },
+      })
+
+      return reply.send({
+        id: updated.id,
+        amount: Number(updated.amount),
+        paymentMode: updated.paymentMode,
+        paymentReceiptType: updated.paymentReceiptType,
+        paymentReceiptRef: updated.paymentReceiptRef,
+        paymentReceiptPhotoUrl: updated.paymentReceiptPhotoUrl,
+        paymentReceiptPhotoKey: updated.paymentReceiptPhotoKey,
+        createdAt: updated.createdAt.toISOString(),
+        paidById: updated.paidBy?.id ?? null,
+        paidByName: updated.paidBy ? ((updated.paidBy.fullName ?? '').trim() || updated.paidBy.email) : null,
+      })
     },
   )
 

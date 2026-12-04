@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { MainLayout, PageContainer, Button, Table, Loading, ErrorState, EmptyState, Badge, Modal, Input, Select, ImageUpload, PaginationCursor } from '../../components'
 import { apiFetch } from '../../lib/api'
 import { formatMoney } from '../../lib/numberFormat'
-import { useNavigation, useCursorPagination } from '../../hooks'
+import { useNavigation, useCursorPagination, usePermissions } from '../../hooks'
 import { useAuth } from '../../providers/AuthProvider'
 import { useTenant } from '../../providers/TenantProvider'
 import { EyeIcon, CheckCircleIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline'
@@ -71,6 +71,7 @@ type OrderPayment = {
   paymentReceiptPhotoUrl: string | null
   paymentReceiptPhotoKey: string | null
   createdAt: string
+  paidById: string | null
   paidByName: string | null
 }
 
@@ -719,12 +720,53 @@ interface PaymentDetailModalProps {
 
 function PaymentDetailModal({ payment, onClose, onNavigateToOrder }: PaymentDetailModalProps) {
   const auth = useAuth()
+  const queryClient = useQueryClient()
+  const { user } = usePermissions()
   const paymentsQuery = useQuery({
     queryKey: ['order-payments', payment.id],
     queryFn: () => fetchOrderPayments(auth.accessToken!, payment.id),
     enabled: !!auth.accessToken,
   })
   const payments = paymentsQuery.data?.items ?? []
+
+  const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null)
+  const [editReceiptFile, setEditReceiptFile] = useState<File | null>(null)
+  const [editReceiptPreviewUrl, setEditReceiptPreviewUrl] = useState<string | null>(null)
+  const [editReceiptError, setEditReceiptError] = useState('')
+  const [uploadingReceipt, setUploadingReceipt] = useState(false)
+
+  const updateReceiptMutation = useMutation({
+    mutationFn: async (vars: {
+      paymentId: string
+      paymentReceiptType?: string | null
+      paymentReceiptRef?: string | null
+      paymentReceiptPhotoUrl?: string | null
+      paymentReceiptPhotoKey?: string | null
+    }) => {
+      if (!auth.accessToken) throw new Error('No autenticado')
+      const body: Record<string, unknown> = {}
+      if (vars.paymentReceiptType !== undefined) body.paymentReceiptType = vars.paymentReceiptType
+      if (vars.paymentReceiptRef !== undefined) body.paymentReceiptRef = vars.paymentReceiptRef
+      if (vars.paymentReceiptPhotoUrl !== undefined) body.paymentReceiptPhotoUrl = vars.paymentReceiptPhotoUrl
+      if (vars.paymentReceiptPhotoKey !== undefined) body.paymentReceiptPhotoKey = vars.paymentReceiptPhotoKey
+      await apiFetch(`/api/v1/sales/orders/${encodeURIComponent(payment.id)}/payments/${encodeURIComponent(vars.paymentId)}/receipt`, {
+        token: auth.accessToken,
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      })
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['order-payments', payment.id] })
+      await queryClient.invalidateQueries({ queryKey: ['payments'] })
+      setEditingPaymentId(null)
+      setEditReceiptFile(null)
+      setEditReceiptPreviewUrl(null)
+      setEditReceiptError('')
+    },
+    onError: (err: any) => {
+      setEditReceiptError(err?.message ?? 'No se pudo actualizar el comprobante')
+    },
+  })
 
   const receiptTypeText = (rt: string | null) => {
     if (rt === 'CASH') return 'CONTADO'
@@ -734,6 +776,48 @@ function PaymentDetailModal({ payment, onClose, onNavigateToOrder }: PaymentDeta
   }
 
   const isPdfKey = (key: string) => key.toLowerCase().endsWith('.pdf')
+
+  const handleStartEditReceipt = (p: OrderPayment) => {
+    setEditingPaymentId(p.id)
+    setEditReceiptFile(null)
+    setEditReceiptPreviewUrl(null)
+    setEditReceiptError('')
+  }
+
+  const handleCancelEditReceipt = () => {
+    setEditingPaymentId(null)
+    setEditReceiptFile(null)
+    setEditReceiptPreviewUrl(null)
+    setEditReceiptError('')
+  }
+
+  const handleSaveReceipt = async (p: OrderPayment) => {
+    if (!auth.accessToken) return
+    if (!editReceiptFile) {
+      setEditReceiptError('Seleccione una imagen o PDF para reemplazar el comprobante.')
+      return
+    }
+    setEditReceiptError('')
+    setUploadingReceipt(true)
+    try {
+      const presign = await presignPaymentProof(auth.accessToken, editReceiptFile)
+      const res = await fetch(presign.uploadUrl, {
+        method: presign.method ?? 'PUT',
+        body: editReceiptFile,
+        headers: { 'Content-Type': editReceiptFile.type },
+      })
+      if (!res.ok) throw new Error('No se pudo subir el archivo')
+      await updateReceiptMutation.mutateAsync({
+        paymentId: p.id,
+        paymentReceiptPhotoUrl: presign.publicUrl,
+        paymentReceiptPhotoKey: presign.key,
+      })
+    } catch (err: any) {
+      setEditReceiptError(err?.message ?? 'No se pudo reemplazar el comprobante')
+    } finally {
+      setUploadingReceipt(false)
+    }
+  }
 
   return (
     <Modal
@@ -793,7 +877,7 @@ function PaymentDetailModal({ payment, onClose, onNavigateToOrder }: PaymentDeta
                       <div><strong>Tipo:</strong> {receiptTypeText(p.paymentReceiptType)}</div>
                       {p.paymentReceiptRef && <div><strong>Referencia:</strong> {p.paymentReceiptRef}</div>}
                     </div>
-                    {hasReceipt && displayUrl && (
+                    {hasReceipt && displayUrl && editingPaymentId !== p.id && (
                       <div className="mt-2">
                         <div className="mb-1 text-xs font-medium text-slate-600 dark:text-slate-400">
                           Comprobante: {isPdf ? 'PDF' : 'Imagen'}
@@ -817,6 +901,110 @@ function PaymentDetailModal({ payment, onClose, onNavigateToOrder }: PaymentDeta
                             </a>
                           </div>
                         )}
+                        {user?.id && p.paidById && user.id === p.paidById && (
+                          <div className="mt-2 flex justify-center">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleStartEditReceipt(p)}
+                              disabled={uploadingReceipt || updateReceiptMutation.isPending}
+                            >
+                              Reemplazar comprobante
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {hasReceipt && editingPaymentId === p.id && (
+                      <div className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/50 dark:bg-amber-900/20">
+                        <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                          Reemplazar comprobante (solo tú puedes hacerlo)
+                        </div>
+                        <ImageUpload
+                          mode="select"
+                          accept="image/png,image/jpeg,image/webp,application/pdf"
+                          currentImageUrl={null}
+                          currentFileType={editReceiptFile?.type === 'application/pdf' ? 'pdf' : 'image'}
+                          onImageSelect={(file) => {
+                            setEditReceiptFile(file)
+                            setEditReceiptPreviewUrl(null)
+                            setEditReceiptError('')
+                          }}
+                          onImageRemove={() => {
+                            setEditReceiptFile(null)
+                            setEditReceiptPreviewUrl(null)
+                          }}
+                          loading={uploadingReceipt}
+                          disabled={uploadingReceipt || updateReceiptMutation.isPending}
+                        />
+                        {editReceiptError && (
+                          <div className="text-xs text-red-600 dark:text-red-300">{editReceiptError}</div>
+                        )}
+                        <div className="flex justify-end gap-2">
+                          <Button size="sm" variant="ghost" onClick={handleCancelEditReceipt} disabled={uploadingReceipt || updateReceiptMutation.isPending}>
+                            Cancelar
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            loading={uploadingReceipt || updateReceiptMutation.isPending}
+                            onClick={() => void handleSaveReceipt(p)}
+                          >
+                            Guardar nuevo comprobante
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                    {!hasReceipt && user?.id && p.paidById && user.id === p.paidById && editingPaymentId !== p.id && (
+                      <div className="mt-2 flex justify-center">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleStartEditReceipt(p)}
+                          disabled={uploadingReceipt || updateReceiptMutation.isPending}
+                        >
+                          Agregar comprobante
+                        </Button>
+                      </div>
+                    )}
+                    {!hasReceipt && editingPaymentId === p.id && (
+                      <div className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/50 dark:bg-amber-900/20">
+                        <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                          Agregar comprobante (solo tú puedes hacerlo)
+                        </div>
+                        <ImageUpload
+                          mode="select"
+                          accept="image/png,image/jpeg,image/webp,application/pdf"
+                          currentImageUrl={null}
+                          currentFileType={editReceiptFile?.type === 'application/pdf' ? 'pdf' : 'image'}
+                          onImageSelect={(file) => {
+                            setEditReceiptFile(file)
+                            setEditReceiptPreviewUrl(null)
+                            setEditReceiptError('')
+                          }}
+                          onImageRemove={() => {
+                            setEditReceiptFile(null)
+                            setEditReceiptPreviewUrl(null)
+                          }}
+                          loading={uploadingReceipt}
+                          disabled={uploadingReceipt || updateReceiptMutation.isPending}
+                        />
+                        {editReceiptError && (
+                          <div className="text-xs text-red-600 dark:text-red-300">{editReceiptError}</div>
+                        )}
+                        <div className="flex justify-end gap-2">
+                          <Button size="sm" variant="ghost" onClick={handleCancelEditReceipt} disabled={uploadingReceipt || updateReceiptMutation.isPending}>
+                            Cancelar
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            loading={uploadingReceipt || updateReceiptMutation.isPending}
+                            onClick={() => void handleSaveReceipt(p)}
+                          >
+                            Guardar comprobante
+                          </Button>
+                        </div>
                       </div>
                     )}
                   </div>

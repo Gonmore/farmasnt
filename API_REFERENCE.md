@@ -3002,7 +3002,7 @@ Requiere permiso: `sales:order:read`.
 
 Requiere módulo `SALES`.
 
-Retorna el historial de pagos registrados para una orden de venta, ordenado cronológicamente ascendente (el primer pago aparece primero).
+Retorna el historial de pagos registrados para una orden de venta (`SalesOrderPayment`), ordenado cronológicamente ascendente (el primer pago aparece primero).
 
 Query
 - (n/a — el `:id` es el UUID de la orden en la ruta)
@@ -3025,11 +3025,36 @@ Response 200
       "paymentReceiptPhotoUrl": null,
       "paymentReceiptPhotoKey": null,
       "createdAt": "2026-05-12T16:15:33.147Z",
+      "paidById": "...",
       "paidByName": "admin@demo.local"
     }
   ]
 }
 ```
+
+### PATCH /api/v1/sales/orders/:id/payments/:paymentId/receipt
+Requiere permiso: `sales:order:write` (mismo que registrar pago).
+
+Requiere módulo `SALES`.
+
+Actualiza solo el comprobante/tipo/referencia del registro de pago indicado. **Solo el usuario que creó el registro de pago (`paidById`) puede modificarlo**; otros usuarios reciben `403`.
+
+Body (JSON, al menos un campo; todos opcionales)
+```json
+{
+  "paymentReceiptType": "CASH" | "TRANSFER_QR" | "CHECK" | null,
+  "paymentReceiptRef": "string|null",
+  "paymentReceiptPhotoUrl": "string|null",
+  "paymentReceiptPhotoKey": "string|null"
+}
+```
+
+Notas
+- Si se envían `paymentReceiptPhotoUrl` y `paymentReceiptPhotoKey`, deben enviarse ambos (o ambos `null` para limpiar). Si no coinciden, `400`.
+- Validación de sucursal (`scope:branch`) igual que en `GET .../payments`: orden fuera de alcance → `404`; sin sucursal seleccionada → `409`.
+- La orden/pago no encontrado → `404`. Usuario distinto al que registró el pago → `403`.
+
+Response 200: mismo shape que cada elemento de `items` en `GET .../payments` (`id`, `amount`, `paymentMode`, `paymentReceiptType`, `paymentReceiptRef`, `paymentReceiptPhotoUrl`, `paymentReceiptPhotoKey`, `createdAt`, `paidById`, `paidByName`).
 
 ---
 

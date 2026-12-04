@@ -1,8 +1,21 @@
 # Bitácora de desarrollo — PharmaFlow Bolivia (farmaSNT)
 
-> Última actualización: 28 Oct 2026
+> Última actualización: 04 Dic 2026
 
 > Este documento suma (a alto nivel) decisiones, hitos y cambios relevantes que se fueron incorporando al repositorio para llegar al estado actual del MVP.
+
+## **[04 Dic 2026] Reemplazo de comprobante de pago (solo autor del registro)**
+
+### Contexto
+- En Ventas > Pagos, dentro del detalle de una orden (modal “Detalle de pagos”), si el comprobante (imagen/PDF) se subió por error no había forma de corregirlo sin intervención manual en base/S3.
+
+### Cambios
+- **Backend (`salesOrders.ts`)**: `GET /api/v1/sales/orders/:id/payments` ahora incluye `paidById` (además de `paidByName`). Nuevo `PATCH /api/v1/sales/orders/:orderId/payments/:paymentId/receipt` (permiso `sales:order:write`, módulo `SALES`) que solo permite actualizar si `payment.paidById === usuario autenticado` (`403` en caso contrario). Acepta `paymentReceiptType`, `paymentReceiptRef`, `paymentReceiptPhotoUrl`, `paymentReceiptPhotoKey` (si se envían URLs/keys deben ir juntos). Auditoría `sales.order.payment.receipt.update`.
+- **Frontend (`PaymentsPage.tsx`)**: en `PaymentDetailModal`, el botón “Reemplazar comprobante” / “Agregar comprobante” se muestra solo si el pago fue creado por el usuario actual. Flujo: subir archivo via presign `POST /api/v1/sales/payments/proof-upload` (PUT al storage) y luego llamar al PATCH anterior; se invalidan queries de pagos.
+
+### Operación
+- `npx tsc --noEmit` OK en `backend` y `frontend`.
+- Documentado en `API_REFERENCE.md` (respuesta de `GET .../payments` y nuevo `PATCH .../receipt`).
 
 ## **[28 Oct 2026] Reporte de pagos mensuales (Pagos por mes)**
 
