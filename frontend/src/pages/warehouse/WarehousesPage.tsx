@@ -446,16 +446,12 @@ export function WarehousesPage() {
         <div className="space-y-4">
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Código de la Sucursal (SUC- es fijo)
+              Codigo de la Sucursal (SUC- es fijo)
             </label>
             <Input
               value={`SUC-${editCode}`}
               onChange={(e) => {
-                // Removemos el SUC- (si existe) y eliminamos cualquier caracter que no sea letra o número
-                const cleanValue = e.target.value
-                  .replace(/^SUC-?/i, '')
-                  .replace(/[^a-zA-Z0-9]/g, '')
-                  .toUpperCase()
+                const cleanValue = e.target.value.replace(/^SUC-?/i, '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
                 setEditCode(cleanValue)
               }}
               placeholder="SCZ"
@@ -464,9 +460,7 @@ export function WarehousesPage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Nombre de la Sucursal
-            </label>
+            <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Nombre de la Sucursal</label>
             <Input
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
@@ -475,118 +469,109 @@ export function WarehousesPage() {
             />
           </div>
 
-           <div>
-             <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Departamento (principal)</label>
-              <CitySelector
-                countryCode={tenantCountryCode}
-                value={editCity}
-                onChange={setEditCity}
-                disabled={updateWarehouseMutation.isPending}
-              />
-           </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Departamento (principal)</label>
+            <CitySelector
+              countryCode={tenantCountryCode}
+              value={editCity}
+              onChange={setEditCity}
+              disabled={updateWarehouseMutation.isPending}
+            />
+          </div>
 
-           <div>
-             <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
-               Tipo de Sucursal
-             </label>
-             <Select
-               value={editType}
-               onChange={(e) => setEditType(e.target.value as 'PROVIDER' | 'SALES')}
-               options={[
-                 { value: 'PROVIDER', label: 'Proveedor (crea lotes y ajusta stock)' },
-                 { value: 'SALES', label: 'Venta (ingresos por transferencias)' },
-               ]}
-               disabled={updateWarehouseMutation.isPending}
-             />
-           </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Tipo de Sucursal</label>
+            <Select
+              value={editType}
+              onChange={(e) => setEditType(e.target.value as 'PROVIDER' | 'SALES')}
+              options={[
+                { value: 'PROVIDER', label: 'Proveedor (crea lotes y ajusta stock)' },
+                { value: 'SALES', label: 'Venta (ingresos por transferencias)' },
+              ]}
+              disabled={updateWarehouseMutation.isPending}
+            />
+          </div>
 
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="edit-is-active"
-                checked={editIsActive}
-                onChange={(e) => setEditIsActive(e.target.checked)}
-                disabled={updateWarehouseMutation.isPending}
-                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-700"
-              />
-              <label htmlFor="edit-is-active" className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                Sucursal activa
-              </label>
-            </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="edit-is-active"
+              checked={editIsActive}
+              onChange={(e) => setEditIsActive(e.target.checked)}
+              disabled={updateWarehouseMutation.isPending}
+              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-700"
+            />
+            <label htmlFor="edit-is-active" className="text-sm font-medium text-slate-700 dark:text-slate-300">Sucursal activa</label>
+          </div>
 
-                  <div className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Departamentos atendidos</div>
-                  <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">El departamento principal siempre está incluido. Los cambios se aplican al guardar.</p>
-                 <div className="flex flex-wrap gap-2 mb-2">
-                    {editServedDepartments.map((dept) => {
-                      const isPrimary = dept.toUpperCase() === editCity.trim().toUpperCase()
-                      return (
-                        <span key={dept} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                          {dept}
-                          {!isPrimary && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditServedDepartments((prev) => prev.filter((d) => d !== dept))
-                                setServedDeptError('')
-                              }}
-                              disabled={updateWarehouseMutation.isPending}
-                              className="hover:text-red-500"
-                            >
-                              x
-                            </button>
-                          )}
-                        </span>
-                      )
-                    })}
-                 </div>
-                 <div className="flex gap-2">
-                    <AdminLevel1Selector
-                      countryCode={tenantCountryCode}
-                      value={editServedDepartmentInput}
-                      onChange={setEditServedDepartmentInput}
-                      disabled={updateWarehouseMutation.isPending}
-                    />
-                   <Button
-                     variant="secondary"
-                     size="sm"
-                     onClick={() => {
-                       const dep = editServedDepartmentInput.trim().toUpperCase()
-                       if (!dep) return
-                       if (editServedDepartments.map((d) => d.toUpperCase()).includes(dep)) {
-                         setServedDeptError('Ese departamento ya está en la lista.')
-                         return
-                       }
-                       setEditServedDepartments((prev) => [...prev, dep])
-                       setEditServedDepartmentInput('')
-                       setServedDeptError('')
-                     }}
-                     disabled={updateWarehouseMutation.isPending || !editServedDepartmentInput.trim()}
-                   >
-                     Agregar
-                   </Button>
-                 </div>
+          {editingWarehouse && (
+            <div>
+              <div className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Departamentos atendidos</div>
+              <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">El departamento principal siempre esta incluido. Los cambios se aplican al guardar.</p>
+              <div className="flex flex-wrap gap-2 mb-2">
+                {editServedDepartments.map((dept) => {
+                  const isPrimary = dept.toUpperCase() === editCity.trim().toUpperCase()
+                  return (
+                    <span key={dept} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                      {dept}
+                      {!isPrimary && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditServedDepartments((prev) => prev.filter((d) => d !== dept))
+                            setServedDeptError('')
+                          }}
+                          disabled={updateWarehouseMutation.isPending}
+                          className="hover:text-red-500"
+                        >
+                          x
+                        </button>
+                      )}
+                    </span>
+                  )
+                })}
               </div>
-             )}
+              <div className="flex gap-2">
+                <AdminLevel1Selector
+                  countryCode={tenantCountryCode}
+                  value={editServedDepartmentInput}
+                  onChange={setEditServedDepartmentInput}
+                  disabled={updateWarehouseMutation.isPending}
+                />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    const dep = editServedDepartmentInput.trim().toUpperCase()
+                    if (!dep) return
+                    if (editServedDepartments.map((d) => d.toUpperCase()).includes(dep)) {
+                      setServedDeptError('Ese departamento ya esta en la lista.')
+                      return
+                    }
+                    setEditServedDepartments((prev) => [...prev, dep])
+                    setEditServedDepartmentInput('')
+                    setServedDeptError('')
+                  }}
+                  disabled={updateWarehouseMutation.isPending || !editServedDepartmentInput.trim()}
+                >
+                  Agregar
+                </Button>
+              </div>
+            </div>
+          )}
 
-             {servedDeptError && (
-               <div className="rounded-md bg-red-50 p-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
-                 {servedDeptError}
-               </div>
-             )}
-
+          {servedDeptError && (
+            <div className="rounded-md bg-red-50 p-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">{servedDeptError}</div>
+          )}
 
           {updateWarehouseMutation.error && (
             <div className="rounded-md bg-red-50 p-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
               <span className="font-semibold">Error al actualizar:</span>{' '}
               {(updateWarehouseMutation.error as any)?.response?.data?.message || 'Error desconocido'}
-              
-              {/* Esto mostrará los detalles exactos del error de validación de Zod */}
               {(updateWarehouseMutation.error as any)?.response?.data?.issues?.length > 0 && (
                 <ul className="mt-1 list-disc pl-5 text-xs">
                   {(updateWarehouseMutation.error as any).response.data.issues.map((iss: any, idx: number) => (
-                    <li key={idx}>
-                      <span className="font-bold">{iss.path?.join('.')}</span>: {iss.message}
-                    </li>
+                    <li key={idx}><span className="font-bold">{iss.path?.join('.')}</span>: {iss.message}</li>
                   ))}
                 </ul>
               )}
@@ -594,13 +579,8 @@ export function WarehousesPage() {
           )}
 
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={handleCancelEdit} disabled={updateWarehouseMutation.isPending}>
-              Cancelar
-            </Button>
-            <Button 
-              onClick={handleSaveEdit} 
-              disabled={updateWarehouseMutation.isPending || !editCode.trim() || !editName.trim() || !editCity.trim()}
-            >
+            <Button variant="secondary" onClick={handleCancelEdit} disabled={updateWarehouseMutation.isPending}>Cancelar</Button>
+            <Button onClick={handleSaveEdit} disabled={updateWarehouseMutation.isPending || !editCode.trim() || !editName.trim() || !editCity.trim()}>
               {updateWarehouseMutation.isPending ? 'Guardando...' : 'Guardar'}
             </Button>
           </div>
