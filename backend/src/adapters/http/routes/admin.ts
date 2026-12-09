@@ -120,6 +120,10 @@ function generateTempPassword(): string {
   return crypto.randomBytes(12).toString('base64url')
 }
 
+const userWarehouseUpdateSchema = z.object({
+  warehouseId: z.string().uuid().nullable(),
+})
+
 const userRolesReplaceSchema = z.object({
   roleIds: z.array(z.string().uuid()),
 })
@@ -644,8 +648,22 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
     }
 
     if (parsed.data.warehouseId) {
-      const wh = await db.warehouse.findFirst({ where: { id: parsed.data.warehouseId, tenantId, isActive: true }, select: { id: true } })
-      if (!wh) return reply.status(400).send({ message: 'Warehouse inválido' })
+      const wh = await db.warehouse.findFirst({ where: { id: parsed.data.warehouseId, tenantId, isActive: true }, select: { id: true, type: true } })
+      if (!wh) return reply.status(400).send({ message: 'Warehouse invÃ¡lido' })
+      const requestedRoleIds = parsed.data.roleIds ?? []
+      if (requestedRoleIds.length > 0) {
+        const rolesForCheck = await db.role.findMany({ where: { id: { in: requestedRoleIds }, tenantId }, select: { code: true } })
+        const codes = new Set(rolesForCheck.map((r) => r.code))
+        if (codes.has('PROVIDER_STAFF') && wh.type !== 'PROVIDER') {
+          return reply.status(400).send({ message: 'El rol Encargado de Proveedor requiere un almacÃ©n de tipo PROVEEDOR' })
+        }
+      }
+    } else if (isTenantAdmin && parsed.data.roleIds && parsed.data.roleIds.length > 0) {
+      const rolesForCheck = await db.role.findMany({ where: { id: { in: parsed.data.roleIds }, tenantId }, select: { code: true } })
+      const codes = new Set(rolesForCheck.map((r) => r.code))
+      if (codes.has('PROVIDER_STAFF')) {
+        return reply.status(400).send({ message: 'El rol Encargado de Proveedor requiere asignar un almacÃ©n PROVEEDOR' })
+      }
     }
 
     // Prevent duplicate emails across the whole system (email is the login identifier).
@@ -863,6 +881,106 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
   )
 
   app.put(
+    '/api/v1/admin/users/:id/warehouse',
+    {
+      preHandler: guard,
+      schema: {
+        tags: ['Admin'],
+        summary: 'Set user warehouse (branch assignment)',
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+          additionalProperties: false,
+        },
+        body: {
+          type: 'object',
+          properties: { warehouseId: { type: 'string', nullable: true } },
+          required: ['warehouseId'],
+          additionalProperties: false,
+        },
+        response: {
+          200: userListItemSchema,
+          400: errorResponseSchema,
+          404: errorResponseSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const id = (request.params as any).id as string
+      const parsed = userWarehouseUpdateSchema.safeParse(request.body)
+      if (!parsed.success) return reply.status(400).send({ message: 'Invalid request', issues: parsed.error.issues })
+
+      const tenantId = request.auth!.tenantId
+      const actorUserId = request.auth!.userId
+
+      const user = await db.user.findFirst({ where: { id, tenantId }, select: { id: true, email: true, warehouseId: true } })
+      if (!user) return reply.status(404).send({ message: 'User not found' })
+
+      let warehouseId: string | null = parsed.data.warehouseId ?? null
+      if (warehouseId) {
+        const wh = await db.warehouse.findFirst({
+          where: { id: warehouseId, tenantId, isActive: true },
+          select: { id: true, type: true },
+        })
+        if (!wh) return reply.status(400).send({ message: 'Warehouse invÃ¡lido' })
+        const userRoles = await db.userRole.findMany({
+          where: { userId: id },
+          select: { role: { select: { code: true } } },
+        })
+        const roleCodes = new Set(userRoles.map((ur) => ur.role.code))
+        if (roleCodes.has('PROVIDER_STAFF') && wh.type !== 'PROVIDER') {
+          return reply.status(400).send({ message: 'El rol Encargado de Proveedor requiere un almacÃ©n de tipo PROVEEDOR' })
+        }
+      } else {
+        // Clearing warehouse: disallow if user has PROVIDER_STAFF
+        const userRoles = await db.userRole.findMany({
+          where: { userId: id },
+          select: { role: { select: { code: true } } },
+        })
+        const roleCodes = new Set(userRoles.map((ur) => ur.role.code))
+        if (roleCodes.has('PROVIDER_STAFF')) {
+          return reply.status(400).send({ message: 'El rol Encargado de Proveedor debe tener un almacÃ©n PROVEEDOR asignado' })
+        }
+      }
+
+      const updated = await db.user.update({
+        where: { id },
+        data: { warehouseId, version: { increment: 1 }, createdBy: actorUserId },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          isActive: true,
+          createdAt: true,
+          roles: { select: { role: { select: { id: true, code: true, name: true } } } },
+        },
+      })
+
+      await audit.append({
+        tenantId,
+        actorUserId,
+        action: 'admin.user.warehouse.update',
+        entityType: 'User',
+        entityId: id,
+        before: { warehouseId: user.warehouseId },
+        after: { warehouseId },
+      })
+
+      return reply.send({
+        id: updated.id,
+        email: updated.email,
+        fullName: updated.fullName,
+        isActive: updated.isActive,
+        createdAt: updated.createdAt,
+        roleIds: updated.roles.map((ur) => ur.role.id),
+        roles: updated.roles.map((ur) => ur.role),
+      })
+    },
+  )
+
+  app.put(
     '/api/v1/admin/users/:id/roles',
     {
       preHandler: guard,
@@ -901,20 +1019,34 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
       if (!user) return reply.status(404).send({ message: 'User not found' })
 
       const updated = await db.$transaction(async (tx) => {
-        const roles = await tx.role.findMany({
-          where: { id: { in: parsed.data.roleIds }, tenantId },
-          select: { id: true },
-        })
-        if (roles.length !== parsed.data.roleIds.length) {
-          const err = new Error('One or more roles not found') as Error & { statusCode?: number }
+      const roles = await tx.role.findMany({
+        where: { id: { in: parsed.data.roleIds }, tenantId },
+        select: { id: true, code: true },
+      })
+      if (roles.length !== parsed.data.roleIds.length) {
+        const err = new Error('One or more roles not found') as Error & { statusCode?: number }
+        err.statusCode = 400
+        throw err
+      }
+      const hasProviderStaff = roles.some((r) => r.code === 'PROVIDER_STAFF')
+      if (hasProviderStaff) {
+        const targetUser = await tx.user.findFirst({ where: { id, tenantId }, select: { warehouseId: true } })
+        if (!targetUser?.warehouseId) {
+          const err = new Error('El rol Encargado de Proveedor requiere que el usuario tenga un almacÃ©n PROVEEDOR asignado') as Error & { statusCode?: number }
           err.statusCode = 400
           throw err
         }
-
-        await tx.userRole.deleteMany({ where: { userId: id } })
-        if (parsed.data.roleIds.length > 0) {
-          await tx.userRole.createMany({ data: parsed.data.roleIds.map((rid) => ({ userId: id, roleId: rid })) })
+        const wh = await tx.warehouse.findFirst({ where: { id: targetUser.warehouseId, tenantId, isActive: true }, select: { type: true } })
+        if (!wh || wh.type !== 'PROVIDER') {
+          const err = new Error('El almacÃ©n asignado debe ser de tipo PROVEEDOR para el rol Encargado de Proveedor') as Error & { statusCode?: number }
+          err.statusCode = 400
+          throw err
         }
+      }
+      await tx.userRole.deleteMany({ where: { userId: id } })
+      if (parsed.data.roleIds.length > 0) {
+        await tx.userRole.createMany({ data: parsed.data.roleIds.map((rid) => ({ userId: id, roleId: rid })) })
+      }
 
         return tx.user.findFirst({
           where: { id, tenantId },

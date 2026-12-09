@@ -1889,9 +1889,7 @@ export async function registerProductRoutes(app: FastifyInstance): Promise<void>
 
           if (parsed.data.initialStock) {
             let resolvedToLocationId: string
-
-            // Resolve the target warehouse so we can enforce that only
-            // provider-type warehouses can create batches (initial stock IN).
+            let targetWarehouseId: string
             let targetWarehouseType: 'PROVIDER' | 'SALES' | null = null
 
             if (parsed.data.initialStock.toLocationId) {
@@ -1900,7 +1898,9 @@ export async function registerProductRoutes(app: FastifyInstance): Promise<void>
                 where: { id: resolvedToLocationId, tenantId },
                 select: { warehouse: { select: { id: true, type: true } } },
               })
-              targetWarehouseType = locWh?.warehouse?.type ?? null
+              if (!locWh?.warehouse) throw httpError(404, 'Location not found')
+              targetWarehouseId = locWh.warehouse.id
+              targetWarehouseType = locWh.warehouse.type
             } else {
               const warehouseId = parsed.data.initialStock.warehouseId!
               const warehouse = await tx.warehouse.findFirst({
@@ -1908,6 +1908,7 @@ export async function registerProductRoutes(app: FastifyInstance): Promise<void>
                 select: { id: true, type: true },
               })
               if (!warehouse) throw httpError(404, 'Warehouse not found')
+              targetWarehouseId = warehouse.id
               targetWarehouseType = warehouse.type
 
               const loc = await tx.location.findFirst({
@@ -1921,6 +1922,19 @@ export async function registerProductRoutes(app: FastifyInstance): Promise<void>
 
             if (targetWarehouseType !== 'PROVIDER') {
               throw httpError(403, 'Only provider warehouses (Proveedor) can create batches / initial stock')
+            }
+            const actorWhId = request.auth?.warehouseId ?? null
+            const isTenantAdmin = request.auth?.isTenantAdmin === true
+            const isScopeBranch = request.auth?.permissions?.has(Permissions.ScopeBranch) === true
+            if (isTenantAdmin) {
+              // ok
+            } else if (isScopeBranch) {
+              if (!actorWhId || targetWarehouseId !== actorWhId) {
+                throw httpError(403, 'Solo puede crear/ajustar lotes en su almacén proveedor asignado')
+              }
+            } else {
+              // non-branch users with CatalogWrite/StockMove context: allow if they have StockMove (logistica) - but be permissive? Or restrict.
+              // For safety, if they have StockMove allow cross-warehouse provider ops is odd; keep existing behavior: only provider warehouse type enforced above.
             }
 
               // Resolve quantity. Prefer presentation inputs when provided.

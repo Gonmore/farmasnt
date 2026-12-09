@@ -15,9 +15,13 @@ type AdminUserListItem = {
   createdAt: string
   roleIds?: string[]
   roles?: Array<{ id: string; code: string; name: string }>
+  warehouseId?: string | null
+  warehouse?: { id: string; code: string; name: string; type?: string } | null
 }
 
 type RolesResponse = { items: Array<{ id: string; code: string; name: string }> }
+
+type WarehouseListItem = { id: string; code: string; name: string; city: string | null; type: string; isActive: boolean }
 
 async function fetchUsers(token: string): Promise<{ items: AdminUserListItem[] }> {
   return apiFetch(`/api/v1/admin/users`, { token })
@@ -25,6 +29,10 @@ async function fetchUsers(token: string): Promise<{ items: AdminUserListItem[] }
 
 async function fetchRoles(token: string): Promise<RolesResponse> {
   return apiFetch(`/api/v1/admin/roles?take=50`, { token })
+}
+
+async function fetchWarehouses(token: string): Promise<{ items: WarehouseListItem[] }> {
+  return apiFetch(`/api/v1/warehouses`, { token })
 }
 
 export function UsersPage() {
@@ -42,8 +50,10 @@ export function UsersPage() {
   const [createPassword, setCreatePassword] = useState('')
   const [createFullName, setCreateFullName] = useState('')
   const [createRoleId, setCreateRoleId] = useState<string>('')
+  const [createWarehouseId, setCreateWarehouseId] = useState<string>('')
 
   const [selectedRoleId, setSelectedRoleId] = useState<string>('')
+  const [editWarehouseUser, setEditWarehouseUser] = useState<{ userId: string; email: string; warehouseId: string | null } | null>(null)
 
   const [tenantAccessOpen, setTenantAccessOpen] = useState<{ userId: string; email: string } | null>(null)
   const [tenantAccessIds, setTenantAccessIds] = useState<string[]>([])
@@ -57,6 +67,12 @@ export function UsersPage() {
   const rolesQuery = useQuery({
     queryKey: ['admin-roles-mini'],
     queryFn: () => fetchRoles(auth.accessToken!),
+    enabled: !!auth.accessToken,
+  })
+
+  const warehousesQuery = useQuery({
+    queryKey: ['warehouses'],
+    queryFn: () => fetchWarehouses(auth.accessToken!),
     enabled: !!auth.accessToken,
   })
 
@@ -100,6 +116,8 @@ export function UsersPage() {
 
   const createMutation = useMutation({
     mutationFn: async () => {
+      const selectedRole = (rolesQuery.data?.items ?? []).find((r) => r.id === createRoleId)
+      const isProviderStaff = selectedRole?.code === 'PROVIDER_STAFF'
       return apiFetch(`/api/v1/admin/users`, {
         method: 'POST',
         token: auth.accessToken!,
@@ -108,6 +126,7 @@ export function UsersPage() {
           password: createPassword,
           fullName: createFullName.trim() ? createFullName.trim() : undefined,
           roleIds: createRoleId ? [createRoleId] : undefined,
+          warehouseId: createWarehouseId || null,
         }),
       })
     },
@@ -118,6 +137,21 @@ export function UsersPage() {
       setCreatePassword('')
       setCreateFullName('')
       setCreateRoleId('')
+      setCreateWarehouseId('')
+    },
+  })
+
+  const warehouseMutation = useMutation({
+    mutationFn: async (input: { userId: string; warehouseId: string | null }) => {
+      return apiFetch(`/api/v1/admin/users/${encodeURIComponent(input.userId)}/warehouse`, {
+        method: 'PUT',
+        token: auth.accessToken!,
+        body: JSON.stringify({ warehouseId: input.warehouseId }),
+      })
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['admin-users'] })
+      setEditWarehouseUser(null)
     },
   })
 
@@ -165,6 +199,19 @@ export function UsersPage() {
     },
   })
 
+  const hasGroupTenants = (groupTenantsQuery.data?.items?.length ?? 0) > 0
+
+  const isBranchAdminOnly = !perms.isTenantAdmin && !perms.isPlatformAdmin && perms.hasPermission('admin:users:manage-branch')
+  const availableRoles = isBranchAdminOnly
+    ? (rolesQuery.data?.items ?? []).filter((r) => r.code === 'BRANCH_SELLER')
+    : (rolesQuery.data?.items ?? [])
+
+  const allWarehouses = (warehousesQuery.data?.items ?? []).filter((w) => w.isActive)
+  const createSelectedRole = (rolesQuery.data?.items ?? []).find((r) => r.id === createRoleId)
+  const createWarehouses = createSelectedRole?.code === 'PROVIDER_STAFF'
+    ? allWarehouses.filter((w) => w.type === 'PROVIDER')
+    : allWarehouses
+
   return (
     <MainLayout navGroups={navGroups}>
       <PageContainer title="Usuarios">
@@ -189,6 +236,7 @@ export function UsersPage() {
                 { header: 'Nombre', accessor: (u) => u.fullName || '-' },
                 { header: 'Estado', accessor: (u) => (u.isActive ? 'Activo' : 'Inactivo') },
                 { header: 'Rol', accessor: (u) => (u.roles?.[0]?.name ?? (u.roleIds && u.roleIds.length > 0 ? 'Asignado' : '-')) },
+                { header: 'Almacén', accessor: (u) => u.warehouse ? `${u.warehouse.code} — ${u.warehouse.name}` : '-' },
                 {
                   header: 'Acciones',
                   className: 'text-center w-auto',
@@ -206,6 +254,15 @@ export function UsersPage() {
                        >
                          Roles
                        </Button>
+                       {!isBranchAdminOnly && (
+                         <Button
+                           variant="ghost"
+                           size="sm"
+                           onClick={() => setEditWarehouseUser({ userId: u.id, email: u.email, warehouseId: u.warehouseId ?? null })}
+                         >
+                           Sucursal
+                         </Button>
+                       )}
                       <Button
                         variant="ghost"
                         size="sm"
@@ -252,7 +309,7 @@ export function UsersPage() {
         <Modal isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Crear usuario">
           {isBranchAdminOnly && perms.warehouse && (
             <div className="mb-3 text-xs text-slate-600 dark:text-slate-400">
-              Sucursal: <span className="font-medium">{perms.warehouse.code} — {perms.warehouse.name}</span>
+              Sucursal: <span className="font-medium">{perms.warehouse.code} â€” {perms.warehouse.name}</span>
               <span className="text-slate-400 dark:text-slate-500"> (el vendedor se asigna a esta sucursal)</span>
             </div>
           )}
@@ -278,6 +335,25 @@ export function UsersPage() {
               onChange={(e) => setCreateFullName(e.target.value)}
             />
 
+            {!isBranchAdminOnly && (
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Almacén / Sucursal (opcional)</label>
+                <select
+                  className="w-full rounded border border-slate-300 bg-white p-2 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  value={createWarehouseId}
+                  onChange={(e) => setCreateWarehouseId(e.target.value)}
+                >
+                  <option value="">Sin asignar</option>
+                  {createWarehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.code} — {w.name} ({w.type === 'PROVIDER' ? 'PROVEEDOR' : 'VENTAS'})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-slate-500">Si eliges rol “Encargado de Proveedor”, debes seleccionar un almacén PROVEEDOR.</p>
+              </div>
+            )}
+
             <div className="space-y-2">
               <div className="text-sm font-medium text-slate-700 dark:text-slate-300">Roles</div>
               {rolesQuery.isLoading && <div className="text-sm text-slate-600 dark:text-slate-400">Cargando roles...</div>}
@@ -289,7 +365,11 @@ export function UsersPage() {
                         type="radio"
                         name="createRole"
                         checked={createRoleId === r.id}
-                        onChange={() => setCreateRoleId(r.id)}
+                        onChange={() => {
+                          setCreateRoleId(r.id)
+                          const role = availableRoles.find((x) => x.id === r.id)
+                          if (role?.code !== 'PROVIDER_STAFF') setCreateWarehouseId('')
+                        }}
                         disabled={isBranchAdminOnly}
                       />
                       <span>

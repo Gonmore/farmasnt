@@ -41,6 +41,12 @@ export function RolesPage() {
   // Definir características y sus permisos asociados
   const features = [
     {
+      name: 'General',
+      permissions: [
+        { code: 'scope:branch', label: 'Alcance sucursal' },
+      ],
+    },
+    {
       name: 'Productos',
       permissions: [
         { code: 'catalog:read', label: 'Ver' },
@@ -51,14 +57,20 @@ export function RolesPage() {
       name: 'Stock',
       permissions: [
         { code: 'stock:read', label: 'Ver' },
+        { code: 'stock:manage', label: 'Gestionar/Ajustar' },
         { code: 'stock:move', label: 'Mover' },
+        { code: 'stock:deliver', label: 'Entregar/Atender' },
+        { code: 'report:stock:read', label: 'Reportes stock' },
       ],
     },
     {
       name: 'Ventas',
       permissions: [
-        { code: 'sales:order:read', label: 'Ver' },
-        { code: 'sales:order:write', label: 'Crear' },
+        { code: 'sales:order:read', label: 'Ver pedidos' },
+        { code: 'sales:order:write', label: 'Crear/editar pedidos' },
+        { code: 'sales:delivery:read', label: 'Ver entregas' },
+        { code: 'sales:delivery:write', label: 'Entregas' },
+        { code: 'report:sales:read', label: 'Reportes ventas' },
       ],
     },
     {
@@ -71,6 +83,7 @@ export function RolesPage() {
       name: 'Usuarios',
       permissions: [
         { code: 'admin:users:manage', label: 'Gestionar' },
+        { code: 'admin:users:manage-branch', label: 'Gestionar sucursal' },
       ],
     },
   ]

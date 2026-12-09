@@ -89,6 +89,13 @@ async function ensureSystemRolesForTenantInternal(db: DbClient, tenantId: string
     select: { id: true },
   })
 
+  const providerStaffRole = await db.role.upsert({
+    where: { tenantId_code: { tenantId, code: 'PROVIDER_STAFF' } },
+    update: { name: 'Encargado de Proveedor' },
+    create: { tenantId, code: 'PROVIDER_STAFF', name: 'Encargado de Proveedor', isSystem: true, createdBy: null },
+    select: { id: true },
+  })
+
   const laboratorioRole = await db.role.upsert({
     where: { tenantId_code: { tenantId, code: 'LABORATORIO' } },
     update: { name: 'Laboratorio' },
@@ -150,6 +157,20 @@ async function ensureSystemRolesForTenantInternal(db: DbClient, tenantId: string
     Permissions.ReportStockRead,
   ]
 
+  // PROVIDER_STAFF (Encargado de Proveedor): warehouse-bound (PROVIDER). Can manage catalog lots/batches context via CatalogWrite,
+  // adjust/manage inventory in their own provider warehouse (StockManage), and attend movement requests/movements originated
+  // from that provider warehouse; protocol unchanged. No Sales/Reports broad extras beyond StockRead.
+  const providerStaffPerms: string[] = [
+    Permissions.ScopeBranch,
+    Permissions.CatalogRead,
+    Permissions.CatalogWrite,
+    Permissions.StockRead,
+    Permissions.StockManage,
+    Permissions.StockMove,
+    Permissions.StockDeliver,
+    Permissions.ReportStockRead,
+  ]
+
   const laboratorioPerms: string[] = [Permissions.CatalogRead, Permissions.StockRead, Permissions.StockManage]
 
   const tenantAdminPerms: string[] = [
@@ -187,6 +208,7 @@ async function ensureSystemRolesForTenantInternal(db: DbClient, tenantId: string
   await attachPerms(branchAdminRole.id, branchAdminPerms)
   await attachPerms(branchSellerRole.id, branchSellerPerms)
   await attachPerms(branchProviderRole.id, branchProviderPerms)
+  await attachPerms(providerStaffRole.id, providerStaffPerms)
   await attachPerms(laboratorioRole.id, laboratorioPerms)
 
   if (tenantAdminRole) {

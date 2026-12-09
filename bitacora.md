@@ -1,174 +1,174 @@
-# Bitácora de desarrollo — PharmaFlow Bolivia (farmaSNT)
+# Bitï¿½cora de desarrollo ï¿½ PharmaFlow Bolivia (farmaSNT)
 
-> Última actualización: 04 Dic 2026
+> ï¿½ltima actualizaciï¿½n: 04 Dic 2026
 
 > Este documento suma (a alto nivel) decisiones, hitos y cambios relevantes que se fueron incorporando al repositorio para llegar al estado actual del MVP.
 
 ## **[04 Dic 2026] Reemplazo de comprobante de pago (solo autor del registro)**
 
 ### Contexto
-- En Ventas > Pagos, dentro del detalle de una orden (modal “Detalle de pagos”), si el comprobante (imagen/PDF) se subió por error no había forma de corregirlo sin intervención manual en base/S3.
+- En Ventas > Pagos, dentro del detalle de una orden (modal ï¿½Detalle de pagosï¿½), si el comprobante (imagen/PDF) se subiï¿½ por error no habï¿½a forma de corregirlo sin intervenciï¿½n manual en base/S3.
 
 ### Cambios
-- **Backend (`salesOrders.ts`)**: `GET /api/v1/sales/orders/:id/payments` ahora incluye `paidById` (además de `paidByName`). Nuevo `PATCH /api/v1/sales/orders/:orderId/payments/:paymentId/receipt` (permiso `sales:order:write`, módulo `SALES`) que solo permite actualizar si `payment.paidById === usuario autenticado` (`403` en caso contrario). Acepta `paymentReceiptType`, `paymentReceiptRef`, `paymentReceiptPhotoUrl`, `paymentReceiptPhotoKey` (si se envían URLs/keys deben ir juntos). Auditoría `sales.order.payment.receipt.update`.
-- **Frontend (`PaymentsPage.tsx`)**: en `PaymentDetailModal`, el botón “Reemplazar comprobante” / “Agregar comprobante” se muestra solo si el pago fue creado por el usuario actual. Flujo: subir archivo via presign `POST /api/v1/sales/payments/proof-upload` (PUT al storage) y luego llamar al PATCH anterior; se invalidan queries de pagos.
+- **Backend (`salesOrders.ts`)**: `GET /api/v1/sales/orders/:id/payments` ahora incluye `paidById` (ademï¿½s de `paidByName`). Nuevo `PATCH /api/v1/sales/orders/:orderId/payments/:paymentId/receipt` (permiso `sales:order:write`, mï¿½dulo `SALES`) que solo permite actualizar si `payment.paidById === usuario autenticado` (`403` en caso contrario). Acepta `paymentReceiptType`, `paymentReceiptRef`, `paymentReceiptPhotoUrl`, `paymentReceiptPhotoKey` (si se envï¿½an URLs/keys deben ir juntos). Auditorï¿½a `sales.order.payment.receipt.update`.
+- **Frontend (`PaymentsPage.tsx`)**: en `PaymentDetailModal`, el botï¿½n ï¿½Reemplazar comprobanteï¿½ / ï¿½Agregar comprobanteï¿½ se muestra solo si el pago fue creado por el usuario actual. Flujo: subir archivo via presign `POST /api/v1/sales/payments/proof-upload` (PUT al storage) y luego llamar al PATCH anterior; se invalidan queries de pagos.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` OK en `backend` y `frontend`.
 - Documentado en `API_REFERENCE.md` (respuesta de `GET .../payments` y nuevo `PATCH .../receipt`).
 
 ## **[28 Oct 2026] Reporte de pagos mensuales (Pagos por mes)**
 
 ### Contexto
-- La página de Pagos no tenía un reporte de resumen mensual que agrupara los cobros por departamento. Se agregó la funcionalidad "Pagos por mes" que permite visualizar el total recibido, los departamentos con pagos, el detalle de órdenes y exportar a PDF con el logo de la empresa.
+- La pï¿½gina de Pagos no tenï¿½a un reporte de resumen mensual que agrupara los cobros por departamento. Se agregï¿½ la funcionalidad "Pagos por mes" que permite visualizar el total recibido, los departamentos con pagos, el detalle de ï¿½rdenes y exportar a PDF con el logo de la empresa.
 
 ### Cambios
 
-#### Backend — `GET /api/v1/sales/payments/monthly` (`salesPayments.ts`)
+#### Backend ï¿½ `GET /api/v1/sales/payments/monthly` (`salesPayments.ts`)
 - Nuevo endpoint que retorna `{ year, month, totalReceived, groups[] }` agrupado por `department` (resuelto de `deliveryDepartment` o `customer.department`).
 - Aplica filtro por `branchDepartments` (scope:branch): usuarios con alcance de sucursal ven solo sus departamentos.
 - Cada grupo incluye `totalReceived`, `paymentCount` y `orders[]` con `number`, `customerName`, `customerDepartment`, `paidAmount`, `paidAt`, `total`, `remaining`.
 - Schema de querystring como JSON Schema (no Zod) para evitar problema con `required: []` de Fastify.
 - Estado `409` si el usuario branch-scoped no tiene sucursal seleccionada.
 
-#### Frontend — `PaymentsPage.tsx`
-- Botón "Pagos por mes" en la barra de filtros.
-- Primer modal: selector de año (numérico) y mes (nombres en español: Enero..Diciembre) con botón "Generar".
-- Segundo modal (resultados): muestra total recibido, departamentos con pagos, tabla resumen por departamento (Departamento, Total recibido, # Pagos, Órdenes, # Clientes) con contraste adecuado en dark mode.
-- Botón "Exportar PDF" en el modal de resultados: pasa `logoUrl` y `companyName` (tenantName) desde el branding del tenant al exportPDF, garantizando el uso del **logo de la empresa** (con fallback a `/Logo_Azul.png`).
+#### Frontend ï¿½ `PaymentsPage.tsx`
+- Botï¿½n "Pagos por mes" en la barra de filtros.
+- Primer modal: selector de aï¿½o (numï¿½rico) y mes (nombres en espaï¿½ol: Enero..Diciembre) con botï¿½n "Generar".
+- Segundo modal (resultados): muestra total recibido, departamentos con pagos, tabla resumen por departamento (Departamento, Total recibido, # Pagos, ï¿½rdenes, # Clientes) con contraste adecuado en dark mode.
+- Botï¿½n "Exportar PDF" en el modal de resultados: pasa `logoUrl` y `companyName` (tenantName) desde el branding del tenant al exportPDF, garantizando el uso del **logo de la empresa** (con fallback a `/Logo_Azul.png`).
 
-#### Frontend — `PaymentsMonthlyDocument.tsx` (PDF)
-- Componente PDF con watermark "PAGOS" (rotado 25°, opacidad 3%), tabla resumen por departamento y detalle de órdenes.
-- El header del PDF (logo + companyName + title + subtitle) lo genera `exportPdf.ts`, por lo que el componente no incluye su propio header de empresa — elimina el spacing de 150px previo.
+#### Frontend ï¿½ `PaymentsMonthlyDocument.tsx` (PDF)
+- Componente PDF con watermark "PAGOS" (rotado 25ï¿½, opacidad 3%), tabla resumen por departamento y detalle de ï¿½rdenes.
+- El header del PDF (logo + companyName + title + subtitle) lo genera `exportPdf.ts`, por lo que el componente no incluye su propio header de empresa ï¿½ elimina el spacing de 150px previo.
 
-#### Frontend — `components/reports/index.ts`
+#### Frontend ï¿½ `components/reports/index.ts`
 - Exporta `PaymentsMonthlyDocument` y tipos `PaymentsMonthlyGroup`, `PaymentsMonthlyDocumentProps`.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en backend y frontend.
 - Build OK en backend y frontend.
-- `GET /api/v1/sales/payments/monthly?year=2026&month=1` verificado localmente: retorna grupos correctos (COCHABAMBA, LA PAZ, SANTA CRUZ) con órdenes y pagos.
+- `GET /api/v1/sales/payments/monthly?year=2026&month=1` verificado localmente: retorna grupos correctos (COCHABAMBA, LA PAZ, SANTA CRUZ) con ï¿½rdenes y pagos.
 
 ### Contexto
-- El reporte "Productos Más Vendidos" mostraba solo "Cantidad" (que era la suma de unidades vendidas) y "Total" (facturación), pero no diferenciaba cuántas órdenes distintas incluían el producto.
-- Al hacer click en un producto, el drill-down mostraba órdenes individuales (con el total completo de la orden, no solo la línea del producto), sin una visión agrupada por cliente.
+- El reporte "Productos Mï¿½s Vendidos" mostraba solo "Cantidad" (que era la suma de unidades vendidas) y "Total" (facturaciï¿½n), pero no diferenciaba cuï¿½ntas ï¿½rdenes distintas incluï¿½an el producto.
+- Al hacer click en un producto, el drill-down mostraba ï¿½rdenes individuales (con el total completo de la orden, no solo la lï¿½nea del producto), sin una visiï¿½n agrupada por cliente.
 
 ### Cambios
 
-#### Backend — `GET /api/v1/reports/sales/top-products` (`salesReports.ts:670`)
-- Agregado `count(DISTINCT so.id) as "orderCount"` al SQL; la respuesta JSON incluye `orderCount` (cantidad de órdenes distintas que incluyen el producto en el período).
+#### Backend ï¿½ `GET /api/v1/reports/sales/top-products` (`salesReports.ts:670`)
+- Agregado `count(DISTINCT so.id) as "orderCount"` al SQL; la respuesta JSON incluye `orderCount` (cantidad de ï¿½rdenes distintas que incluyen el producto en el perï¿½odo).
 
-#### Backend — `GET /api/v1/sales/orders` (`salesOrders.ts:712`)
+#### Backend ï¿½ `GET /api/v1/sales/orders` (`salesOrders.ts:712`)
 - El `select` de `lines` ahora incluye `productId`.
 - La respuesta agrega `lineQuantity` (unidades del producto en la orden) y `lineTotal` (monto del producto en la orden) cuando se filtra con `productId`; ambos son `null` cuando no se filtra.
 
-#### Frontend — `SalesReportsPage.tsx`
+#### Frontend ï¿½ `SalesReportsPage.tsx`
 - Type `SalesTopProductItem`: agregado `orderCount`.
 - Type `OrderDetailItem`: agregados `lineQuantity` y `lineTotal`.
-- Función `buildCustomerGroups(items)`: nueva función que agrupa órdenes por cliente para drill-down de producto, calculando Cliente, Órdenes, Cantidad (unidades del producto) y TOTAL (facturación del producto).
-- Tabla de ranking del reporte TOP_PRODUCTS: agregada columna "Órdenes" entre "Producto" y "Cantidad".
-- Modal de drill-down para `product`: en lugar de mostrar órdenes individuales, muestra tabla agrupada por cliente (Cliente, Órderes, Cantidad, TOTAL), ordenada por TOTAL descendente.
+- Funciï¿½n `buildCustomerGroups(items)`: nueva funciï¿½n que agrupa ï¿½rdenes por cliente para drill-down de producto, calculando Cliente, ï¿½rdenes, Cantidad (unidades del producto) y TOTAL (facturaciï¿½n del producto).
+- Tabla de ranking del reporte TOP_PRODUCTS: agregada columna "ï¿½rdenes" entre "Producto" y "Cantidad".
+- Modal de drill-down para `product`: en lugar de mostrar ï¿½rdenes individuales, muestra tabla agrupada por cliente (Cliente, ï¿½rderes, Cantidad, TOTAL), ordenada por TOTAL descendente.
 - Export Excel (`handleExportDrillDownExcel`): agregado sheet "Ventas por cliente" para drill-down de producto.
-- `buildTopCustomerMix`: usa `lineTotal` cuando está disponible (drill-down de producto), mostrando facturación real del producto por cliente.
+- `buildTopCustomerMix`: usa `lineTotal` cuando estï¿½ disponible (drill-down de producto), mostrando facturaciï¿½n real del producto por cliente.
 
-#### Frontend — `SalesTopProductsDocument.tsx` (PDF)
-- Tipos actualizados: `SalesTopProductsDocumentItem` (agregué `orderCount`), `SalesTopProductsDocumentDetail` (agregué `orderCount`, `quantity`, `amount`, `customerGroups`).
-- Tabla de ranking del PDF: agregada columna "Órdenes".
-- Detalle por producto: tabla "Ventas por cliente" con columnas Cliente, Órdenes, Cantidad, Total.
+#### Frontend ï¿½ `SalesTopProductsDocument.tsx` (PDF)
+- Tipos actualizados: `SalesTopProductsDocumentItem` (agreguï¿½ `orderCount`), `SalesTopProductsDocumentDetail` (agreguï¿½ `orderCount`, `quantity`, `amount`, `customerGroups`).
+- Tabla de ranking del PDF: agregada columna "ï¿½rdenes".
+- Detalle por producto: tabla "Ventas por cliente" con columnas Cliente, ï¿½rdenes, Cantidad, Total.
 
 #### Docs
-- `API_REFERENCE.md`: versión 2.5.0; documentados `orderCount` en `top-products` y `lineQuantity`/`lineTotal` en `sales/orders`.
+- `API_REFERENCE.md`: versiï¿½n 2.5.0; documentados `orderCount` en `top-products` y `lineQuantity`/`lineTotal` en `sales/orders`.
 - `ARCHITECTURE.md`: regla #15 sobre el reporte de productos.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en backend y frontend.
 - `npm run build` OK en frontend.
 - No se requieren migraciones Prisma.
 
-## **[13 Oct 2026] Fix: auto-apply incorrecto de transferencias inter-ubicación + corrección de datos en FinSNT (SOL260156)**
+## **[13 Oct 2026] Fix: auto-apply incorrecto de transferencias inter-ubicaciï¿½n + correcciï¿½n de datos en FinSNT (SOL260156)**
 
 ### Contexto
-- El auto-receive (`autoApply = true`) en `POST /api/v1/stock/movements` se disparaba para **cualquier** movimiento `TRANSFER` cuyo `referenceType` no fuera `REQUEST_BULK_FULFILL`. Esto incluía transferencias entre ubicaciones del **mismo warehouse** (ej. `INVT ? PRIV` dentro de SUC-CBB) y movimientos manuales/entreSucursal sin vincular a una solicitud de movimiento.
-- Como resultado, una transferencia inter-ubicación (`MS2026-2199`, 1650 unidades de ATOR-10MG) fue **auto-recibida** en FinSNT (tenant `317c5606`), duplicando el saldo de destino y afectando el kardex del lote.
-- Además, 2 solicitudes `SENT` en FinSNT (`SOL260116` y `SOL260122`) tenían `remainingQuantity` negativo por ajustes de bulk-fulfill previos.
+- El auto-receive (`autoApply = true`) en `POST /api/v1/stock/movements` se disparaba para **cualquier** movimiento `TRANSFER` cuyo `referenceType` no fuera `REQUEST_BULK_FULFILL`. Esto incluï¿½a transferencias entre ubicaciones del **mismo warehouse** (ej. `INVT ? PRIV` dentro de SUC-CBB) y movimientos manuales/entreSucursal sin vincular a una solicitud de movimiento.
+- Como resultado, una transferencia inter-ubicaciï¿½n (`MS2026-2199`, 1650 unidades de ATOR-10MG) fue **auto-recibida** en FinSNT (tenant `317c5606`), duplicando el saldo de destino y afectando el kardex del lote.
+- Ademï¿½s, 2 solicitudes `SENT` en FinSNT (`SOL260116` y `SOL260122`) tenï¿½an `remainingQuantity` negativo por ajustes de bulk-fulfill previos.
 
-### Causa raíz
-- **Condición de skip invertida**: `!== 'REQUEST_BULK_FULFILL'` en lugar de `!== 'MOVEMENT_REQUEST'`. El auto-apply debía dispararse **solo** para movimientos `TRANSFER` con `referenceType: 'MOVEMENT_REQUEST'` (vinculados a una solicitud), no para transferencias manuales ni entre ubicaciones del mismo almacén.
-- **Falta de chequeo de same-warehouse**: no se verificaba si `toWarehouseId !== fromWarehouseId`, por lo que transferencias intra-almacén activaban el auto-receive.
+### Causa raï¿½z
+- **Condiciï¿½n de skip invertida**: `!== 'REQUEST_BULK_FULFILL'` en lugar de `!== 'MOVEMENT_REQUEST'`. El auto-apply debï¿½a dispararse **solo** para movimientos `TRANSFER` con `referenceType: 'MOVEMENT_REQUEST'` (vinculados a una solicitud), no para transferencias manuales ni entre ubicaciones del mismo almacï¿½n.
+- **Falta de chequeo de same-warehouse**: no se verificaba si `toWarehouseId !== fromWarehouseId`, por lo que transferencias intra-almacï¿½n activaban el auto-receive.
 
 ### Cambios
 
 #### Backend (`backend/src/adapters/http/routes/stock.ts`, ~line 2715 y ~2737)
-- **Condición de skip corregida**: `skipAutoApply = normalizedReferenceType !== 'MOVEMENT_REQUEST'` (antes: `String(input.referenceType ?? '').toUpperCase() === 'REQUEST_BULK_FULFILL'`). Ahora el auto-receive del movimiento `IN` hermano solo se dispara para movimientos `TRANSFER` **explícitamente enlazados a una solicitud de movimiento**.
-- **Exclusión de same-warehouse**: agregado guard `!toWhId || !fromWhId || toWhId === fromWhId` antes del auto-apply. Las transferencias entre ubicaciones del mismo warehouse **no** generan movimiento `IN` de recepción automática.
-- **Endpoint `/stock/movement-requests/bulk-fulfill`** (~line 3326): se confirmó que llama a `createStockMovementTx` directamente (sin pasar por el path de auto-apply), por lo que no hay doble-decremento para movimientos con `referenceType: 'MOVEMENT_REQUEST'`.
+- **Condiciï¿½n de skip corregida**: `skipAutoApply = normalizedReferenceType !== 'MOVEMENT_REQUEST'` (antes: `String(input.referenceType ?? '').toUpperCase() === 'REQUEST_BULK_FULFILL'`). Ahora el auto-receive del movimiento `IN` hermano solo se dispara para movimientos `TRANSFER` **explï¿½citamente enlazados a una solicitud de movimiento**.
+- **Exclusiï¿½n de same-warehouse**: agregado guard `!toWhId || !fromWhId || toWhId === fromWhId` antes del auto-apply. Las transferencias entre ubicaciones del mismo warehouse **no** generan movimiento `IN` de recepciï¿½n automï¿½tica.
+- **Endpoint `/stock/movement-requests/bulk-fulfill`** (~line 3326): se confirmï¿½ que llama a `createStockMovementTx` directamente (sin pasar por el path de auto-apply), por lo que no hay doble-decremento para movimientos con `referenceType: 'MOVEMENT_REQUEST'`.
 
-#### Backend (`backend/src/adapters/http/routes/salesQuotes.ts`, líneas 932 y 1826)
-- Restaurada lógica `remainingQuantity = requestedQuantity` en endpoints POST (creación) y PUT (actualización) de líneas de cotización. Se corrigieron 52 ítems `OPEN` que tenían `remainingQuantity` desincronizado.
+#### Backend (`backend/src/adapters/http/routes/salesQuotes.ts`, lï¿½neas 932 y 1826)
+- Restaurada lï¿½gica `remainingQuantity = requestedQuantity` en endpoints POST (creaciï¿½n) y PUT (actualizaciï¿½n) de lï¿½neas de cotizaciï¿½n. Se corrigieron 52 ï¿½tems `OPEN` que tenï¿½an `remainingQuantity` desincronizado.
 
 #### Frontend (`frontend/src/pages/catalog/SellerCatalogPage.tsx`)
-- `Radio.Group` onChange: limpia campos de entrega (`deliveryCity`, `deliveryAddress`, `deliveryDepartment`), setea `deliveryTouchedRef.current = true` y envía valores `trim()`ados sin `|| undefined`.
+- `Radio.Group` onChange: limpia campos de entrega (`deliveryCity`, `deliveryAddress`, `deliveryDepartment`), setea `deliveryTouchedRef.current = true` y envï¿½a valores `trim()`ados sin `|| undefined`.
 
 #### Frontend (`frontend/src/pages/sales/QuoteDetailPage.tsx`)
-- Envío de `payload.deliveryCity?.trim()` sin coercion `|| undefined`, preservando el valor vacío string para detección de toggle.
+- Envï¿½o de `payload.deliveryCity?.trim()` sin coercion `|| undefined`, preservando el valor vacï¿½o string para detecciï¿½n de toggle.
 
 #### Frontend (`frontend/src/components/MapSelector.tsx`)
-- Nuevo componente `ResolvedLocationMarker` con estado `resolvedPosition` para mostrar marcador de posición geocodificado.
+- Nuevo componente `ResolvedLocationMarker` con estado `resolvedPosition` para mostrar marcador de posiciï¿½n geocodificado.
 
-### Corrección de datos (FinSNT — tenant `317c5606-4481-498e-8091-04b41bbdc81d`)
+### Correcciï¿½n de datos (FinSNT ï¿½ tenant `317c5606-4481-498e-8091-04b41bbdc81d`)
 - **SOL260156** (ATOR-10MG, itemId `c601c30d-9790-45ab-a6d0-f8e6058bbe19`, productId `fee36f3c`):
-  - Movimiento `MS2026-2199`: `TRANSFER` de 1650 unidades, `referenceType=null`, **misma sucursal** (SUC-CBB: loc `62e0ae90` ? loc `723476e3`). El bug de auto-apply decrementó erróneamente `remainingQuantity` en 1650.
-  - **Corregido en producción** (13 Oct 2026): `UPDATE "StockMovementRequestItem" SET "remainingQuantity" = "remainingQuantity" + 1650 WHERE itemId = 'c601c30d-9790-45ab-a6d0-f8e6058bbe19'` — restaurado de 30380 ? 32030 (coincide con `requestedQuantity`).
-  - Verificado: no existen movimientos `MOVEMENT_REQUEST` o `REQUEST_FULFILL` legítimos para este producto en SUC-CBB, por lo que el decremento de 1650 era 100% del bug.
+  - Movimiento `MS2026-2199`: `TRANSFER` de 1650 unidades, `referenceType=null`, **misma sucursal** (SUC-CBB: loc `62e0ae90` ? loc `723476e3`). El bug de auto-apply decrementï¿½ errï¿½neamente `remainingQuantity` en 1650.
+  - **Corregido en producciï¿½n** (13 Oct 2026): `UPDATE "StockMovementRequestItem" SET "remainingQuantity" = "remainingQuantity" + 1650 WHERE itemId = 'c601c30d-9790-45ab-a6d0-f8e6058bbe19'` ï¿½ restaurado de 30380 ? 32030 (coincide con `requestedQuantity`).
+  - Verificado: no existen movimientos `MOVEMENT_REQUEST` o `REQUEST_FULFILL` legï¿½timos para este producto en SUC-CBB, por lo que el decremento de 1650 era 100% del bug.
 - **SOL260116** (`remainingQuantity = -1000`) y **SOL260122** (`remainingQuantity = -5000`):
   - Solicitudes `SENT` con `remainingQuantity` negativo por bulk-fulfill previo (sobre-fulfillment permitido). No afectadas por este bug. No se corrigieron.
 
-### Otras solicitudes afectadas (pendientes de corrección manual)
+### Otras solicitudes afectadas (pendientes de correcciï¿½n manual)
 - 4 solicitudes `OPEN` en SUC-CBB con items afectados por transferencias manuales internas (referenceType=null) y BULK_TRANSFER inter-sucursal, creadas entre 2026-09-01 y 2026-10-08:
   - **SOL260008** (6 items): Medifor 850mg, Losartan 50mg (x3), Cardil 12.5, Cardil 6.25, Imoss 40mg
   - **SOL260047** (5 items): Atorlip 10mg, Imoss 40mg, Metotrexato 2.5mg, Risperidona 3mg, Acido folico 5mg
   - **SOL260070** (4 items): Acido folico 5mg, Amlodipino 10mg, Diclofenaco 100mg, Metotrexato 2.5mg
   - **SOL260150** (4 items): Metotrexato 2.5mg, Imoss 40mg, Diclofenaco 100mg, Amlodipino 10mg
-  - Estas solicitudes requieren revisión manual antes de corregir, ya que algunos items pueden haber tenido decrementos parciales tanto del bug como de fulfillments legítimos.
+  - Estas solicitudes requieren revisiï¿½n manual antes de corregir, ya que algunos items pueden haber tenido decrementos parciales tanto del bug como de fulfillments legï¿½timos.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en `backend` y `frontend`.
 - `npm run build` OK en `frontend`.
 - Docker build exitoso (`backend-farmasnt-dev` + `frontend-farmasnt-dev` healthy).
-- **Data fix en producción**: ejecutar SQL correccional contra la base de datos en `192.168.10.57` **antes** o **después** de `deploy.sh` (no incluido en deploy automático). Ver script `/tmp/12_fix_balance.sql` (regenerar con parámetros de FinSNT).
+- **Data fix en producciï¿½n**: ejecutar SQL correccional contra la base de datos en `192.168.10.57` **antes** o **despuï¿½s** de `deploy.sh` (no incluido en deploy automï¿½tico). Ver script `/tmp/12_fix_balance.sql` (regenerar con parï¿½metros de FinSNT).
 
 
 
 ### Contexto
-- El reporte de ventas (MONTH) no mostraba los días sin ventas en el gráfico, y los administradores de sucursal veían por defecto "Todas las sucursales" en lugar de su propia sucursal.
-- Las exportaciones PDF/Excel no incluían la sucursal seleccionada en el contenido del documento.
+- El reporte de ventas (MONTH) no mostraba los dï¿½as sin ventas en el grï¿½fico, y los administradores de sucursal veï¿½an por defecto "Todas las sucursales" en lugar de su propia sucursal.
+- Las exportaciones PDF/Excel no incluï¿½an la sucursal seleccionada en el contenido del documento.
 
 ### Cambios
 
-#### Frontend — Gráfico con rango completo
+#### Frontend ï¿½ Grï¿½fico con rango completo
 - **`frontend/src/pages/reports/SalesReportsPage.tsx`**:
-  - Agregada función `fillDateRange(from, to, items)` que genera todos los días en el rango `from`–`to`, llenando los días sin ventas con valores cero.
-  - El gráfico de evolución diaria (`AreaChart`) y los KPIs ahora usan `filledItems` (datos con días completos), no solo los días con ventas del backend.
-  - Agregado `key` prop al contenedor del gráfico para forzar remount de recharts cuando los datos cambian.
-  - Agregado `isAnimationActive={false}` a ambos `Area` components para evitar frames de animación obsoletos.
+  - Agregada funciï¿½n `fillDateRange(from, to, items)` que genera todos los dï¿½as en el rango `from`ï¿½`to`, llenando los dï¿½as sin ventas con valores cero.
+  - El grï¿½fico de evoluciï¿½n diaria (`AreaChart`) y los KPIs ahora usan `filledItems` (datos con dï¿½as completos), no solo los dï¿½as con ventas del backend.
+  - Agregado `key` prop al contenedor del grï¿½fico para forzar remount de recharts cuando los datos cambian.
+  - Agregado `isAnimationActive={false}` a ambos `Area` components para evitar frames de animaciï¿½n obsoletos.
 
-#### Frontend — Autonomía de sucursal en reportes de ventas
+#### Frontend ï¿½ Autonomï¿½a de sucursal en reportes de ventas
 - **`frontend/src/pages/reports/SalesReportsPage.tsx`**:
   - Agregadas variables `isBranchScoped` y `ownWarehouseId` desde `usePermissions()`.
-  - `useEffect` que fuerza `warehouseId` al almacén propio del usuario para usuarios con `scope:branch` al montar.
+  - `useEffect` que fuerza `warehouseId` al almacï¿½n propio del usuario para usuarios con `scope:branch` al montar.
   - El selector de sucursal se deshabilita para usuarios `scope:branch` (no pueden cambiarlo).
-  - El `title` del reporte ahora incluye el nombre de la sucursal para tenant admins cuando se selecciona una sucursal específica.
+  - El `title` del reporte ahora incluye el nombre de la sucursal para tenant admins cuando se selecciona una sucursal especï¿½fica.
 
-#### Frontend — Exportaciones incluyen sucursal
+#### Frontend ï¿½ Exportaciones incluyen sucursal
 - **`frontend/src/components/reports/SalesMonthDocument.tsx`**:
   - Nueva prop `warehouseName?: string | null`.
-  - Muestra `· Sucursal: {warehouseName}` en el header del documento PDF.
+  - Muestra `ï¿½ Sucursal: {warehouseName}` en el header del documento PDF.
 - **`frontend/src/pages/reports/SalesReportsPage.tsx`**:
   - PDF export (`handleExportPdf`): pasa `warehouseName` a `SalesMonthDocument` y la incluye en el `subtitle`.
   - Excel export (`handleExportExcel`): agrega `Sucursal` al `metaSheet`.
   - Email export: pasa `warehouseName` y la incluye en el `subtitle`.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en frontend.
 - `npm run build` OK en frontend.
 - `npx tsc --noEmit` limpio en backend.
@@ -176,90 +176,90 @@
 
 ---
 
-## **[25 Sep 2026] Criterio de unicidad de clientes (doble condición) + código único del cliente (customerCode)**
+## **[25 Sep 2026] Criterio de unicidad de clientes (doble condiciï¿½n) + cï¿½digo ï¿½nico del cliente (customerCode)**
 
 ### Contexto
-- El criterio de unicidad de clientes cambió de una condición triple (nombre + NIT + ciudad) a **dos condiciones independientes** (OR), permitiendo coexistir clientes con el mismo NIT o mismo nombre siempre que estén en ciudades distintas:
+- El criterio de unicidad de clientes cambiï¿½ de una condiciï¿½n triple (nombre + NIT + ciudad) a **dos condiciones independientes** (OR), permitiendo coexistir clientes con el mismo NIT o mismo nombre siempre que estï¿½n en ciudades distintas:
   1. **NIT + ciudad**: mismo NIT + misma ciudad ? conflicto (aunque el nombre difiera)
   2. **Nombre + ciudad**: mismo nombre (normalizado, case-insensitive) + misma ciudad ? conflicto (aunque el NIT difiera)
-- Se agregó un **identificador único de 7 caracteres** (`customerCode`) con patrón `C***LPZ` (C + 3 chars alfanuméricos + acrónimo de 3 letter de ciudad).
-- La búsqueda de clientes ahora incluye `customerCode`.
+- Se agregï¿½ un **identificador ï¿½nico de 7 caracteres** (`customerCode`) con patrï¿½n `C***LPZ` (C + 3 chars alfanumï¿½ricos + acrï¿½nimo de 3 letter de ciudad).
+- La bï¿½squeda de clientes ahora incluye `customerCode`.
 
 ### Cambios
 
 #### Backend
 
 - **`backend/prisma/schema.prisma`**: agregado campo `customerCode String?` al modelo `Customer`.
-- **`backend/prisma/migrations/20260925_add_customer_code/migration.sql`**: migración con `ALTER TABLE` + script de data migration (DO block) que genera `customerCode` para clientes existentes usando acrónimos de ciudad bolivianos.
+- **`backend/prisma/migrations/20260925_add_customer_code/migration.sql`**: migraciï¿½n con `ALTER TABLE` + script de data migration (DO block) que genera `customerCode` para clientes existentes usando acrï¿½nimos de ciudad bolivianos.
 - **`backend/src/application/geo/geoService.ts`**:
-  - Agregado mapeo `BOLIVIA_DEPARTMENT_ACRONYMS` (La Paz?LPZ, Cochabamba?CBC, Santa Cruz?SCZ, Oruro?ORU, Potosí?PTS, Chuquisaca?CHU, Tarija?TAR, Trinidad?TRI, Cobija?COB, Beni?BEN, Pando?PAN).
-  - Nuevo método `resolveCityAcronym(city)` que resuelve el acrónimo de 3 letras (con fallback genérico usando iniciales).
-  - Nuevo método `generateCustomerCode(city)` que genera `C` + 3 chars aleatorios + acrónimo de ciudad (ej: `CabcLPZ`).
+  - Agregado mapeo `BOLIVIA_DEPARTMENT_ACRONYMS` (La Paz?LPZ, Cochabamba?CBC, Santa Cruz?SCZ, Oruro?ORU, Potosï¿½?PTS, Chuquisaca?CHU, Tarija?TAR, Trinidad?TRI, Cobija?COB, Beni?BEN, Pando?PAN).
+  - Nuevo mï¿½todo `resolveCityAcronym(city)` que resuelve el acrï¿½nimo de 3 letras (con fallback genï¿½rico usando iniciales).
+  - Nuevo mï¿½todo `generateCustomerCode(city)` que genera `C` + 3 chars aleatorios + acrï¿½nimo de ciudad (ej: `CabcLPZ`).
 - **`backend/src/adapters/http/routes/customers.ts`**:
   - Funciones `findDuplicateCustomerByNit` y `findDuplicateCustomerByName` ahora aceptan y filtran por `city` (criterio NIT+ciudad y nombre+ciudad respectivamente).
-  - Lógica de conflictos en `GET /api/v1/customers?conflicts=true`: dos agrupaciones independientes — `(normalizedNIT, normalizedCity)` y `(normalizedName, normalizedCity)` — un cliente está en conflicto si aparece en un grupo con >1 miembro en **cualquiera** de las dos agrupaciones.
-  - `customerCode` agregado a schemas (create, update), handlers (POST, PATCH) con generación automática en POST (`geoService.generateCustomerCode`), y a todos los `select` (list, get-one, before, after).
-  - Búsqueda `q` ahora incluye `customerCode` en el OR clause.
+  - Lï¿½gica de conflictos en `GET /api/v1/customers?conflicts=true`: dos agrupaciones independientes ï¿½ `(normalizedNIT, normalizedCity)` y `(normalizedName, normalizedCity)` ï¿½ un cliente estï¿½ en conflicto si aparece en un grupo con >1 miembro en **cualquiera** de las dos agrupaciones.
+  - `customerCode` agregado a schemas (create, update), handlers (POST, PATCH) con generaciï¿½n automï¿½tica en POST (`geoService.generateCustomerCode`), y a todos los `select` (list, get-one, before, after).
+  - Bï¿½squeda `q` ahora incluye `customerCode` en el OR clause.
 - **`backend/prisma/seed.ts`**: los 5 clientes seed reciben `customerCode` fijo (`C001LPZ`, `C001CBC`, `C001SCZ`, `C002LPZ`, `C002CBC`).
 
 #### Frontend
 - **`frontend/src/pages/sales/CustomersPage.tsx`**:
   - Tipo `CustomerListItem` incluye `customerCode: string | null`.
-  - Nueva columna "Código" (`font-mono`) en la tabla de clientes.
+  - Nueva columna "Cï¿½digo" (`font-mono`) en la tabla de clientes.
   - Label del toggle "Clientes en conflicto" actualizado a reflejar los dos criterios.
 - **`frontend/src/pages/sales/CustomerDetailPage.tsx`**:
   - Tipo `Customer` incluye `customerCode`.
-  - `createCustomer`/`updateCustomer` envían `customerCode`.
+  - `createCustomer`/`updateCustomer` envï¿½an `customerCode`.
   - Estado `customerCode` + carga desde query.
-  - Display del código en el formulario (read-only para clientes existentes; editable para nuevos).
+  - Display del cï¿½digo en el formulario (read-only para clientes existentes; editable para nuevos).
 
-### Cómo funciona
-- **Creación**: si el cliente no envía `customerCode`, el backend genera uno automáticamente usando la ciudad del cliente (ej: "La Paz" ? acrónimo LPZ ? `CabcLPZ`). El código es único por tenant (SQL `WHILE` loop de retry en migration; en runtime se confía en la aleatoriedad del sufijo de 3 chars).
-- **Prevención de duplicados**: al crear/editar, se verifica NIT+ciudad y nombre+ciudad por separado; cualquiera de los dos duplicados bloquea con `409 Conflict` con mensaje específico.
-- **Clientes en conflicto**: el botón filtra por `conflicts=true` que devuelve todos los clientes que comparten NIT+ciudad o nombre+ciudad con otro cliente en la misma tenant (y mismo branch scope si aplica).
+### Cï¿½mo funciona
+- **Creaciï¿½n**: si el cliente no envï¿½a `customerCode`, el backend genera uno automï¿½ticamente usando la ciudad del cliente (ej: "La Paz" ? acrï¿½nimo LPZ ? `CabcLPZ`). El cï¿½digo es ï¿½nico por tenant (SQL `WHILE` loop de retry en migration; en runtime se confï¿½a en la aleatoriedad del sufijo de 3 chars).
+- **Prevenciï¿½n de duplicados**: al crear/editar, se verifica NIT+ciudad y nombre+ciudad por separado; cualquiera de los dos duplicados bloquea con `409 Conflict` con mensaje especï¿½fico.
+- **Clientes en conflicto**: el botï¿½n filtra por `conflicts=true` que devuelve todos los clientes que comparten NIT+ciudad o nombre+ciudad con otro cliente en la misma tenant (y mismo branch scope si aplica).
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en backend y frontend.
 - `prisma generate` OK (cliente regenerado con `customerCode`).
 - Migration `20260925_add_customer_code` aplicada localmente (columna + data migration).
-   - API verificada: creación de cliente genera código, búsqueda por NIT y por customerCode funciona, prevención de duplicados (409) funciona para NIT+ciudad y nombre+ciudad, endpoint de conflictos detecta correctamente.
+   - API verificada: creaciï¿½n de cliente genera cï¿½digo, bï¿½squeda por NIT y por customerCode funciona, prevenciï¿½n de duplicados (409) funciona para NIT+ciudad y nombre+ciudad, endpoint de conflictos detecta correctamente.
 
-## **[28 Sep 2026] Reestructuración del módulo de reportes (modularización)**
+## **[28 Sep 2026] Reestructuraciï¿½n del mï¿½dulo de reportes (modularizaciï¿½n)**
 
 ### Contexto
-- El archivo `reports.ts` era un monolito de 3041 líneas con 35 endpoints mezclando reportes de ventas, reportes de stock y CRUD de envíos programados.
-- Se reestructuró en 4 archivos modulares siguiendo el patrón existente de rutas planas (`routes/*.ts`).
+- El archivo `reports.ts` era un monolito de 3041 lï¿½neas con 35 endpoints mezclando reportes de ventas, reportes de stock y CRUD de envï¿½os programados.
+- Se reestructurï¿½ en 4 archivos modulares siguiendo el patrï¿½n existente de rutas planas (`routes/*.ts`).
 
 ### Cambios
 
 #### Backend
-- **`backend/src/adapters/http/routes/reportsShared.ts`** (nuevo): esquemas Zod compartidos (`dateRangeQuerySchema`, `locationFilterQuerySchema`, `reportEmailBodySchema`, `reportScheduleBodySchema`, `reportSchedulePatchBodySchema`), helpers `requireStockReportOrBranchAccess()`, `branchOwnWarehouseIdOf()`, `resolveBranchWarehouseId()`, y constantes de selección (`reportScheduleSelect`, `reportScheduleItemSelect`).
-- **`backend/src/adapters/http/routes/salesReports.ts`** (nuevo, 805 líneas): endpoints de reportes de ventas — summary, by-customer, by-city, funnel, by-month, margins, top-products, top-products-by-presentation — y `POST /sales/email`.
-- **`backend/src/adapters/http/routes/stockReports.ts`** (nuevo, 1755 líneas): endpoints de reportes de stock — balances-expanded, inputs-by-product, low-stock, expiry-alerts, rotation, existencias, transfers-between-warehouses, movement-requests/* (summary, by-city, flows, fulfilled, :id/trace), returns/* (summary, by-warehouse), movements-expanded, provider-activity, sales-branch-activity — y `POST /stock/email`.
-- **`backend/src/adapters/http/routes/reportSchedules.ts`** (nuevo, 175 líneas): CRUD de envíos programados parametrizado por `segment` ('sales' | 'stock'). Registra 4 endpoints genéricos (GET/POST/PATCH/DELETE) con diferenciación de tipo (`SALES` vs `STOCK`), módulo y permisos.
+- **`backend/src/adapters/http/routes/reportsShared.ts`** (nuevo): esquemas Zod compartidos (`dateRangeQuerySchema`, `locationFilterQuerySchema`, `reportEmailBodySchema`, `reportScheduleBodySchema`, `reportSchedulePatchBodySchema`), helpers `requireStockReportOrBranchAccess()`, `branchOwnWarehouseIdOf()`, `resolveBranchWarehouseId()`, y constantes de selecciï¿½n (`reportScheduleSelect`, `reportScheduleItemSelect`).
+- **`backend/src/adapters/http/routes/salesReports.ts`** (nuevo, 805 lï¿½neas): endpoints de reportes de ventas ï¿½ summary, by-customer, by-city, funnel, by-month, margins, top-products, top-products-by-presentation ï¿½ y `POST /sales/email`.
+- **`backend/src/adapters/http/routes/stockReports.ts`** (nuevo, 1755 lï¿½neas): endpoints de reportes de stock ï¿½ balances-expanded, inputs-by-product, low-stock, expiry-alerts, rotation, existencias, transfers-between-warehouses, movement-requests/* (summary, by-city, flows, fulfilled, :id/trace), returns/* (summary, by-warehouse), movements-expanded, provider-activity, sales-branch-activity ï¿½ y `POST /stock/email`.
+- **`backend/src/adapters/http/routes/reportSchedules.ts`** (nuevo, 175 lï¿½neas): CRUD de envï¿½os programados parametrizado por `segment` ('sales' | 'stock'). Registra 4 endpoints genï¿½ricos (GET/POST/PATCH/DELETE) con diferenciaciï¿½n de tipo (`SALES` vs `STOCK`), mï¿½dulo y permisos.
 - **`backend/src/adapters/http/routes/reports.ts`** (eliminado): reemplazado por los archivos anteriores.
-- **`backend/src/adapters/http/server.ts`**: actualizado imports — reemplaza `registerReportRoutes(app)` por `registerSalesReportRoutes(app)`, `registerStockReportRoutes(app)`, y `registerReportScheduleRoutes(app, { segment })` para 'sales' y 'stock'.
+- **`backend/src/adapters/http/server.ts`**: actualizado imports ï¿½ reemplaza `registerReportRoutes(app)` por `registerSalesReportRoutes(app)`, `registerStockReportRoutes(app)`, y `registerReportScheduleRoutes(app, { segment })` para 'sales' y 'stock'.
 
 #### Frontend
-- **`frontend/src/components/reports/reportsUtils.ts`** (nuevo): funciones utilitarias compartidas extraídas de ambas páginas — `toIsoDate`, `startOfMonth`, `startOfNextMonth`, `money`, `toNumber`, `formatDate`, `formatMinutes`, `formatPresentationLabel`, `formatWarehouseLabel`, `formatLocationWithWarehouse`, `statusLabel`, `orderStatusLabel`, `parseEmails`, `buildTopCustomerMix`, `buildStatusMix` — y tipos compartidos (`SalesStatus`, `ScheduleItem`, `ScheduleListResponse`, `ReportFrequency`, `OrderDetailItem`).
-- **`frontend/src/components/reports/ReportSchedulesManager.tsx`** (nuevo): componente React reutilizable que encapsula toda la UI de gestión de envíos programados (modal, creación, toggle, eliminación, tabla). Acepta props: `accessToken`, `segment`, `reportKey`, `scheduleModalOpen`, `setScheduleModalOpen`.
+- **`frontend/src/components/reports/reportsUtils.ts`** (nuevo): funciones utilitarias compartidas extraï¿½das de ambas pï¿½ginas ï¿½ `toIsoDate`, `startOfMonth`, `startOfNextMonth`, `money`, `toNumber`, `formatDate`, `formatMinutes`, `formatPresentationLabel`, `formatWarehouseLabel`, `formatLocationWithWarehouse`, `statusLabel`, `orderStatusLabel`, `parseEmails`, `buildTopCustomerMix`, `buildStatusMix` ï¿½ y tipos compartidos (`SalesStatus`, `ScheduleItem`, `ScheduleListResponse`, `ReportFrequency`, `OrderDetailItem`).
+- **`frontend/src/components/reports/ReportSchedulesManager.tsx`** (nuevo): componente React reutilizable que encapsula toda la UI de gestiï¿½n de envï¿½os programados (modal, creaciï¿½n, toggle, eliminaciï¿½n, tabla). Acepta props: `accessToken`, `segment`, `reportKey`, `scheduleModalOpen`, `setScheduleModalOpen`.
 - **`frontend/src/components/reports/index.ts`** (actualizado): exportaciones agregadas para `ReportSchedulesManager` y `reportsUtils` (barrel `*`).
 
-### Verificación
+### Verificaciï¿½n
 - `npx tsc --noEmit` limpio en backend y frontend.
 - No se cambiaron las direcciones de API ni los contratos de respuesta.
 
 
-## **[22 Sep 2026] Importación CSV de clientes: Formato C (farmacias_La_Paz.csv)**
+## **[22 Sep 2026] Importaciï¿½n CSV de clientes: Formato C (farmacias_La_Paz.csv)**
 
 ### Contexto
-- Un nuevo formato de CSV de clientes necesita ser soportado en la importación via `POST /api/v1/platform/tenants/:tenantId/import/customers` (modo dry-run y ejecución).
+- Un nuevo formato de CSV de clientes necesita ser soportado en la importaciï¿½n via `POST /api/v1/platform/tenants/:tenantId/import/customers` (modo dry-run y ejecuciï¿½n).
 - Formato C (`farmacias_La_Paz.csv`): columnas `NOMBRE DE LA FARMACIA, NOMBRE DE CLIENTE, DIRECCION, DEPARTAMENTO, MUNICIPIO, TELEFONO, CELULAR, NIT`.
 - Diferencias con Formato A y B existentes:
   - `name` proviene de `NOMBRE DE LA FARMACIA` (formato C) en lugar de `Nombre` (A) o `NOMBRE` (B).
   - `city` proviene de `MUNICIPIO` (formato C), no de `Ciudad` (A) ni se extrae de `DIRECCION` (B).
-  - `department` se mapea desde `DEPARTAMENTO` (mayúsculas) — campo nuevo en la importación (no existía antes).
-  - `phone` usa `TELEFONO` con fallback a `CELULAR` (formato C) en lugar de `Teléfono 1`/`Teléfono móbil` (formato A).
+  - `department` se mapea desde `DEPARTAMENTO` (mayï¿½sculas) ï¿½ campo nuevo en la importaciï¿½n (no existï¿½a antes).
+  - `phone` usa `TELEFONO` con fallback a `CELULAR` (formato C) en lugar de `Telï¿½fono 1`/`Telï¿½fono mï¿½bil` (formato A).
 - **Mantiene compatibilidad total** con formatos A y B ya soportados.
 
 ### Cambios
@@ -268,79 +268,79 @@
   - Agregados mapeos de encabezado: `keyNamePharma` (`nombre de la farmacia`), `keyPhone` (`telefono`), `keyPhoneCelular` (`celular`), `keyMunicipio` (`municipio`).
   - `name`: prioridad `Nombre` > `Nombre de la farmacia` > nombre derivado de contacto > `Nombre de contacto` (fallback).
   - `businessName`: cuando `Nombre de la farmacia` existe y difiere de `name`, se usa como `businessName`.
-  - `phone`: prioridad `Teléfono 1` > `Teléfono móbil` > `Teléfono` > `Celular`.
-  - `city`: prioridad `Municipio` (formato C) > `Ciudad` (formato A) > extraído de `DIRECCION` > `DEPARTAMENTO` como fallback.
-  - `department`: nuevo campo — toma `DEPARTAMENTO` en mayúsculas; si falta, resuelve vía `cityToDepartment(city)`.
+  - `phone`: prioridad `Telï¿½fono 1` > `Telï¿½fono mï¿½bil` > `Telï¿½fono` > `Celular`.
+  - `city`: prioridad `Municipio` (formato C) > `Ciudad` (formato A) > extraï¿½do de `DIRECCION` > `DEPARTAMENTO` como fallback.
+  - `department`: nuevo campo ï¿½ toma `DEPARTAMENTO` en mayï¿½sculas; si falta, resuelve vï¿½a `cityToDepartment(city)`.
   - El objeto `customer`, el `createMany` payload y la vista previa (`preview`) incluyen `department`.
   - Actualizadas las `notes` del schema documentando el Formato C y el campo `department`.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en backend y frontend.
 - No se requieren migraciones Prisma nuevas (`department` ya existe en el modelo `Customer`).
 
-## **[22 Sep 2026] Fix: mapa de cliente carga en modo interactivo + geocodificación por countryCode**
+## **[22 Sep 2026] Fix: mapa de cliente carga en modo interactivo + geocodificaciï¿½n por countryCode**
 
 ### Contexto
-- Al importar clientes con dirección (formato CSV C), al abrir `CustomerDetailPage` el checkbox "Ingresar URL Manualmente" aparecía marcado por defecto (`mapMode='manual'`), y el campo de mapsUrl estaba vacío, ocultando el mapa interactivo.
-- El `MapSelector` no recibía `countryCode`, por lo que la geocodificación del address caía en el fallback genérico (BO) y podía resolver coordenadas de otro departamento.
+- Al importar clientes con direcciï¿½n (formato CSV C), al abrir `CustomerDetailPage` el checkbox "Ingresar URL Manualmente" aparecï¿½a marcado por defecto (`mapMode='manual'`), y el campo de mapsUrl estaba vacï¿½o, ocultando el mapa interactivo.
+- El `MapSelector` no recibï¿½a `countryCode`, por lo que la geocodificaciï¿½n del address caï¿½a en el fallback genï¿½rico (BO) y podï¿½a resolver coordenadas de otro departamento.
 
 ### Cambios
 - **`frontend/src/pages/sales/CustomerDetailPage.tsx`**:
   - `mapMode` inicializado como `'interactive'` (antes `'manual'`).
-  - En el `useEffect` de carga del cliente: se establece `mapMode` a `'manual'` solo si el cliente ya tiene `mapsUrl`, de lo contrario permanece en `'interactive'` (mapa con geocodificación de address).
-  - `MapSelector` ahora recibe `countryCode={tenantCountryCode}`, permitiendo que `geocodeAddress` use el código de país correcto (ej: `BO` para Bolivia) en lugar del fallback.
+  - En el `useEffect` de carga del cliente: se establece `mapMode` a `'manual'` solo si el cliente ya tiene `mapsUrl`, de lo contrario permanece en `'interactive'` (mapa con geocodificaciï¿½n de address).
+  - `MapSelector` ahora recibe `countryCode={tenantCountryCode}`, permitiendo que `geocodeAddress` use el cï¿½digo de paï¿½s correcto (ej: `BO` para Bolivia) en lugar del fallback.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en frontend.
 - Sin cambios de backend ni migraciones Prisma.
 
-## **[22 Sep 2026] Historial de pagos por orden de venta + paginación en PaymentsPage**
+## **[22 Sep 2026] Historial de pagos por orden de venta + paginaciï¿½n en PaymentsPage**
 
 ### Contexto
-- El `PaymentsPage` no mostraba el historial detallado de pagos para una orden de venta. Se agregó el endpoint `GET /api/v1/sales/orders/:id/payments` y el modal `PaymentDetailModal` que consume este endpoint para mostrar el historial de pagos con fechas, montos y comprobantes, ordenado cronológicamente (asc) para que "Pago #1" sea el primer pago y "Pago #N" el más reciente.
+- El `PaymentsPage` no mostraba el historial detallado de pagos para una orden de venta. Se agregï¿½ el endpoint `GET /api/v1/sales/orders/:id/payments` y el modal `PaymentDetailModal` que consume este endpoint para mostrar el historial de pagos con fechas, montos y comprobantes, ordenado cronolï¿½gicamente (asc) para que "Pago #1" sea el primer pago y "Pago #N" el mï¿½s reciente.
 
 ### Cambios
 
 #### Backend
 - **`backend/src/adapters/http/routes/salesOrders.ts`**:
-  - Nuevo endpoint `GET /api/v1/sales/orders/:id/payments` que retorna el historial de `SalesOrderPayment` para una orden específica, con filtro por `tenantId` y discriminación por `branchDepartments` (scope:branch).
-  - `orderBy: { createdAt: 'asc' }` para orden ascendente cronológico.
+  - Nuevo endpoint `GET /api/v1/sales/orders/:id/payments` que retorna el historial de `SalesOrderPayment` para una orden especï¿½fica, con filtro por `tenantId` y discriminaciï¿½n por `branchDepartments` (scope:branch).
+  - `orderBy: { createdAt: 'asc' }` para orden ascendente cronolï¿½gico.
 
 #### Frontend
 - **`frontend/src/pages/sales/PaymentsPage.tsx`**:
-  - Nuevo componente `PaymentDetailModal` que muestra el historial de pagos (fecha, monto, modo, estado, comprobante) con navegación a la orden de venta.
+  - Nuevo componente `PaymentDetailModal` que muestra el historial de pagos (fecha, monto, modo, estado, comprobante) con navegaciï¿½n a la orden de venta.
   - Estado `paymentDetail` para abrir el modal desde la tabla de pagos.
 
-#### Migración + backfill
-- **`backend/prisma/migrations/20260921000000_add_payment_history_model/migration.sql`**: migración idempotente (`IF NOT EXISTS`/`DO $$`) creando `SalesOrderPayment` + backfill de órdenes con `paidAt IS NOT NULL OR paidAmount > 0`.
+#### Migraciï¿½n + backfill
+- **`backend/prisma/migrations/20260921000000_add_payment_history_model/migration.sql`**: migraciï¿½n idempotente (`IF NOT EXISTS`/`DO $$`) creando `SalesOrderPayment` + backfill de ï¿½rdenes con `paidAt IS NOT NULL OR paidAmount > 0`.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en backend y frontend.
 - Build OK en backend y frontend.
 - API verificada: `GET /api/v1/sales/orders/:id/payments` retorna historial correctamente ordenado.
 
-## **[21 Sep 2026] Geografía de clientes: Ciudad/Provincia/Municipio + auto-resolución de departamento + branch validation**
+## **[21 Sep 2026] Geografï¿½a de clientes: Ciudad/Provincia/Municipio + auto-resoluciï¿½n de departamento + branch validation**
 
 ### Contexto
-- La etiqueta "Ciudad" en formulario y tabla de clientes se renombró a **"Ciudad / Provincia / Municipio"** para reflejar que el campo acepta municipios, ciudades y provincias.
-- Al seleccionar directamente un municipio o provincia, el departamento se resuelve automáticamente usando el `adminLevel1Code` del objeto `City` retornado por el buscador geográfico (sin requerir un round-trip adicional a Nominatim).
-- El buscador de ubicaciones (`CitySelector`) ahora incluye resultados de tipo **provincia** (además de ciudad, pueblo, aldea, municipio) y muestra un badge aclaratorio del tipo de localidad en el dropdown.
+- La etiqueta "Ciudad" en formulario y tabla de clientes se renombrï¿½ a **"Ciudad / Provincia / Municipio"** para reflejar que el campo acepta municipios, ciudades y provincias.
+- Al seleccionar directamente un municipio o provincia, el departamento se resuelve automï¿½ticamente usando el `adminLevel1Code` del objeto `City` retornado por el buscador geogrï¿½fico (sin requerir un round-trip adicional a Nominatim).
+- El buscador de ubicaciones (`CitySelector`) ahora incluye resultados de tipo **provincia** (ademï¿½s de ciudad, pueblo, aldea, municipio) y muestra un badge aclaratorio del tipo de localidad en el dropdown.
 - Para usuarios de sucursal (branch-scoped), se muestra una **alerta inline** si la localidad seleccionada pertenece a un departamento no atendido por la sucursal.
 
 ### Cambios
 
 #### Backend
 - **`backend/src/application/geo/geoService.ts`**:
-  - `searchCitiesFromNominatim`: el filtro de tipos ahora incluye `'province'`; el nombre extraído prioriza `address.city` ? `address.town` ? `address.village` ? `address.province`.
+  - `searchCitiesFromNominatim`: el filtro de tipos ahora incluye `'province'`; el nombre extraï¿½do prioriza `address.city` ? `address.town` ? `address.village` ? `address.province`.
   - `CityFeatureType`: agregado `'province'`.
-  - `resolveDepartmentForCity`: acepta `adminLevel1Code?` opcional; cuando se provee, resuelve el departamento directamente desde el código (evita Nominatim) antes del fallback.
+  - `resolveDepartmentForCity`: acepta `adminLevel1Code?` opcional; cuando se provee, resuelve el departamento directamente desde el cï¿½digo (evita Nominatim) antes del fallback.
   - `featureTypeFromNominatimType`: agregado mapping `province ? 'province'`.
 - **`backend/src/adapters/http/routes/geo.ts`**: `resolve-department` acepta `adminLevel1Code` en query params (Zod schema + handler).
 - **`backend/src/shared/geo.ts`**: `resolveDepartmentForCity` propaga `adminLevel1Code`.
 
 #### Frontend
 - **`frontend/src/components/CitySelector.tsx`**:
-  - Nueva prop opcional `onCitySelect?: (city: City) => void` que pasa el objeto `City` completo al padre al seleccionar una opción.
+  - Nueva prop opcional `onCitySelect?: (city: City) => void` que pasa el objeto `City` completo al padre al seleccionar una opciï¿½n.
   - El dropdown muestra un badge con el tipo de localidad (Ciudad / Pueblo / Aldea / Municipio / Provincia).
 - **`frontend/src/pages/sales/CustomerDetailPage.tsx`**:
   - Label "Ciudad" ? "Ciudad / Provincia / Municipio".
@@ -350,12 +350,12 @@
 - **`frontend/src/pages/sales/CustomersPage.tsx`**:
   - Columna "Ciudad" renombrada a "Ciudad / Provincia / Municipio".
   - Ambas columnas (Departamento y Ciudad/Provincia/Municipio) usan `truncate block` con `title` tooltip para evitar solapamiento de texto.
-- **`frontend/src/lib/geoService.ts`**: `resolveDepartment` envía `adminLevel1Code` como query param; `City.FeatureType` incluye `'province'`.
+- **`frontend/src/lib/geoService.ts`**: `resolveDepartment` envï¿½a `adminLevel1Code` como query param; `City.FeatureType` incluye `'province'`.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en backend y frontend.
 - `npm run build` OK en frontend.
-- No se requieren migraciones Prisma nuevas (cambios en lógica de geo, no en schema).
+- No se requieren migraciones Prisma nuevas (cambios en lï¿½gica de geo, no en schema).
 
 ---
 
@@ -368,65 +368,65 @@
   - Agregado `department: string | null` al tipo `CustomerListItem`.
   - El placeholder del buscador ahora indica: "Buscar clientes por nombre, departamento o ciudad...".
 - **`backend/src/adapters/http/routes/customers.ts`**:
-  - `GET /api/v1/customers?q=`: el filtro `q` ahora usa `OR` para buscar simultáneamente en `name`, `city` y `department` (modo *insensitive*). Aplica para cualquier rol de usuario.
-  - El `select` ya incluía `department` (no se modificó).
+  - `GET /api/v1/customers?q=`: el filtro `q` ahora usa `OR` para buscar simultï¿½neamente en `name`, `city` y `department` (modo *insensitive*). Aplica para cualquier rol de usuario.
+  - El `select` ya incluï¿½a `department` (no se modificï¿½).
 
 ---
 
-## **[21 Sep 2026] Geo-referencia ciudades Bolivia — fallback Nominatim + ciudades faltantes**
+## **[21 Sep 2026] Geo-referencia ciudades Bolivia ï¿½ fallback Nominatim + ciudades faltantes**
 
 ### Contexto
-- El `GeoService` para Bolivia usaba únicamente listas estáticas (`BOLIVIA_CITIES`, `BOLIVIA_CITY_TO_DEPARTMENT`), por lo que ciudades como **Montero** y **Warnes** no se encontraban en búsquedas ni en la resolución automática de departamento. Esto rompía la UX en el formulario de creación/edición de clientes para usuarios de sucursal.
+- El `GeoService` para Bolivia usaba ï¿½nicamente listas estï¿½ticas (`BOLIVIA_CITIES`, `BOLIVIA_CITY_TO_DEPARTMENT`), por lo que ciudades como **Montero** y **Warnes** no se encontraban en bï¿½squedas ni en la resoluciï¿½n automï¿½tica de departamento. Esto rompï¿½a la UX en el formulario de creaciï¿½n/ediciï¿½n de clientes para usuarios de sucursal.
 
 ### Cambios
 - **`backend/src/application/geo/geoService.ts`**:
-  - **`searchCities`**: cuando la lista estática no retorna resultados para una query en Bolivia, ahora hace fallback a Nominatim y fusiona resultados. Se extrajo la lógica Nominatim a `searchCitiesFromNominatim()` (método privado reutilizable), que también filtra por `adminLevel1Code` cuando se provee.
+  - **`searchCities`**: cuando la lista estï¿½tica no retorna resultados para una query en Bolivia, ahora hace fallback a Nominatim y fusiona resultados. Se extrajo la lï¿½gica Nominatim a `searchCitiesFromNominatim()` (mï¿½todo privado reutilizable), que tambiï¿½n filtra por `adminLevel1Code` cuando se provee.
   - **`resolveDepartmentForCity`**: eliminado el `return null` anticipado para Bolivia, de modo que ciudades no presentes en `BOLIVIA_CITY_TO_DEPARTMENT` (como Montero, Warnes) caen al fallback de Nominatim y resuelven el departamento correctamente (ej: "SANTA CRUZ").
   - **`BOLIVIA_CITIES`**: agregadas ciudades faltantes: `Montero`, `Warnes`, `Vinto`, y otros menores.
   - **`BOLIVIA_CITY_TO_DEPARTMENT`**: agregados mapeos: `MONTERO?SANTA CRUZ`, `WARNES?SANTA CRUZ`, `VINTO?COCHABAMBA`, `COLCAPIRQUA?COCHABAMBA`, `TIQUIPIA?COCHABAMBA`, `CLIZA?COCHABAMBA`, `CALAMO?COCHABAMBA`, `YOTALA?CHUQUISACA`, `RIBERALTA?BENI`.
 - **`frontend/src/pages/sales/CustomerDetailPage.tsx`**:
   - Para usuarios branch-scoped (`BRANCH_ADMIN`/`BRANCH_SELLER`/`BRANCH_PROVIDER`), el campo **Departamento** ahora es un `Select` dropdown con solo los departamentos que atiende la sucursal (via `branchDepartments` del endpoint `/auth/me`), en lugar del buscador `AdminLevel1Selector`.
-  - El `handleCityChange` respeta la restricción: si la ciudad resuelta corresponde a un departamento NO atendido por la sucursal, no lo autoselecciona (deja el campo en blanco para que el usuario elija de la lista).
+  - El `handleCityChange` respeta la restricciï¿½n: si la ciudad resuelta corresponde a un departamento NO atendido por la sucursal, no lo autoselecciona (deja el campo en blanco para que el usuario elija de la lista).
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en backend y frontend.
-- Consistente con el trabajo previo en `Sistema > Sucursales` donde cada sucursal atiende departamentos (no ciudades) vía `servedDepartments`.
+- Consistente con el trabajo previo en `Sistema > Sucursales` donde cada sucursal atiende departamentos (no ciudades) vï¿½a `servedDepartments`.
 
 ---
 
-## **[18 Sep 2026] Tipo de ubicación SAMPLES — sub-almacén de muestras + UI de inventario/moventos**
+## **[18 Sep 2026] Tipo de ubicaciï¿½n SAMPLES ï¿½ sub-almacï¿½n de muestras + UI de inventario/moventos**
 
 ### Contexto
-- Se agregó el tipo de ubicación `SAMPLES` al enum `LocationType` para representar sub-almacenes de muestra (producto de muestra / samples), distintos del stock comercial. Los lotes en ubicaciones `SAMPLES` se excluyen de los totales de balance por defecto.
-- La UI de inventario (`/stock/inventory`) y movimientos (`/stock/movements`) se actualizaron para mostrar/ocultar lotes de muestra bajo demanda, con color púrpura distintivo, y para permitir movimientos entre ubicaciones de muestra.
+- Se agregï¿½ el tipo de ubicaciï¿½n `SAMPLES` al enum `LocationType` para representar sub-almacenes de muestra (producto de muestra / samples), distintos del stock comercial. Los lotes en ubicaciones `SAMPLES` se excluyen de los totales de balance por defecto.
+- La UI de inventario (`/stock/inventory`) y movimientos (`/stock/movements`) se actualizaron para mostrar/ocultar lotes de muestra bajo demanda, con color pï¿½rpura distintivo, y para permitir movimientos entre ubicaciones de muestra.
 
 ### Cambios principales
 
-#### Schema Prisma + migración
-- **`backend/prisma/schema.prisma`**: `enum LocationType` extiende `SAMPLES` (después de `SUB_ALMACEN`). El campo `Location.type` usa `@default(BIN)`.
-- **`backend/prisma/migrations/20260918000000_add_samples_location_type/migration.sql`**: `ALTER TYPE "LocationType" ADD VALUE 'SAMPLES';` — migración no destructiva (agg value), aplicada vía `prisma migrate deploy`.
+#### Schema Prisma + migraciï¿½n
+- **`backend/prisma/schema.prisma`**: `enum LocationType` extiende `SAMPLES` (despuï¿½s de `SUB_ALMACEN`). El campo `Location.type` usa `@default(BIN)`.
+- **`backend/prisma/migrations/20260918000000_add_samples_location_type/migration.sql`**: `ALTER TYPE "LocationType" ADD VALUE 'SAMPLES';` ï¿½ migraciï¿½n no destructiva (agg value), aplicada vï¿½a `prisma migrate deploy`.
 
-#### Backend — Zod schemas y queries
+#### Backend ï¿½ Zod schemas y queries
 - **`backend/src/adapters/http/routes/warehouses.ts`**: `createLocationSchema` y `updateLocationSchema` aceptan ahora `type: 'SAMPLES'`. El endpoint `POST /api/v1/warehouses/:id/locations` ya retorna `type` (incluido en el `select`), por lo que el frontend recibe `locationType` sin cambios de contrato adicionales.
-- **`backend/src/adapters/http/routes/reports.ts`**: `stockBalancesExpandedQuerySchema` agrega `includeSamples: z.coerce.boolean().optional().default(false)`. El handler de `GET /api/v1/reports/stock/balances-expanded` aplica condicionalmente `type: { not: 'SAMPLES' }` en el filtro de locations (omite el filtro cuando `includeSamples=true`). El `select` de la query ya incluía `location.type`.
+- **`backend/src/adapters/http/routes/reports.ts`**: `stockBalancesExpandedQuerySchema` agrega `includeSamples: z.coerce.boolean().optional().default(false)`. El handler de `GET /api/v1/reports/stock/balances-expanded` aplica condicionalmente `type: { not: 'SAMPLES' }` en el filtro de locations (omite el filtro cuando `includeSamples=true`). El `select` de la query ya incluï¿½a `location.type`.
 - **`backend/src/adapters/http/routes/products.ts`**: `GET /api/v1/products/:id/batches` ahora expone `locationType` (`x.location.type`) en el arreglo `locations[]` de cada lote, para que el frontend distinga ubicaciones de muestra.
 
 #### Frontend
-- **`frontend/src/pages/warehouse/LocationsPage.tsx`**: opción "Sub Almacén de Muestras" (`SAMPLES`) agregada al dropdown de tipos de ubicación; los `useState` y tipos de `createType`/`editType` incluyen `'SAMPLES'`.
+- **`frontend/src/pages/warehouse/LocationsPage.tsx`**: opciï¿½n "Sub Almacï¿½n de Muestras" (`SAMPLES`) agregada al dropdown de tipos de ubicaciï¿½n; los `useState` y tipos de `createType`/`editType` incluyen `'SAMPLES'`.
 - **`frontend/src/pages/stock/InventoryPage.tsx`**:
   - Nuevo checkbox "Mostrar lotes de muestra" (`showSampleStock`, estado + `useRef` para acceso en export).
-  - `fetchBalances` / `fetchBalancesForExport` envían `includeSamples=true` al backend cuando el checkbox está activo.
-  - Los lotes de muestra (`location.type === 'SAMPLES'`) se filtran en el `useMemo` de productos y warehouses; **no se incluyen en los totales** (ni de producto ni de warehouse), pero **se muestran** como filas de lote con `rowClassName` púrpura (`bg-purple-50 dark:bg-purple-900/20`).
-  - El selector de ubicación en el `InlineLocationEditor` incluye options `SAMPLES` etiquetadas como "?? Muestras".
+  - `fetchBalances` / `fetchBalancesForExport` envï¿½an `includeSamples=true` al backend cuando el checkbox estï¿½ activo.
+  - Los lotes de muestra (`location.type === 'SAMPLES'`) se filtran en el `useMemo` de productos y warehouses; **no se incluyen en los totales** (ni de producto ni de warehouse), pero **se muestran** como filas de lote con `rowClassName` pï¿½rpura (`bg-purple-50 dark:bg-purple-900/20`).
+  - El selector de ubicaciï¿½n en el `InlineLocationEditor` incluye options `SAMPLES` etiquetadas como "?? Muestras".
 - **`frontend/src/pages/stock/MovementsPage.tsx`**:
-  - Nueva opción UI `OUT_SAMPLE` ("Salida producto de muestra") en el dropdown de tipos de movimiento.
+  - Nueva opciï¿½n UI `OUT_SAMPLE` ("Salida producto de muestra") en el dropdown de tipos de movimiento.
   - Filtrado de stock: cuando `type === 'OUT_SAMPLE'`, la tabla de lotes muestra **solo** ubicaciones `SAMPLES`; para `OUT`/`TRANSFER`/`ADJUSTMENT` excluye ubicaciones `SAMPLES`.
-  - El payload de movimiento usa `referenceType='PRODUCT_SAMPLE'` (en lugar de `MANUAL_SALE`/`MANUAL_DISCARD`) y envía la nota obligatoria para salidas de muestra.
+  - El payload de movimiento usa `referenceType='PRODUCT_SAMPLE'` (en lugar de `MANUAL_SALE`/`MANUAL_DISCARD`) y envï¿½a la nota obligatoria para salidas de muestra.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en backend y frontend.
 - Migration `20260918000000_add_samples_location_type` aplicada localmente (`prisma migrate deploy`).
-- Verificado manualmente via Vite proxy: creación y edición de locations con `type: SAMPLES` (201/200), consulta de balances-expanded con/son `includeSamples` (200), y respuesta de `GET /api/v1/products/:id/batches` incluye `locationType`.
+- Verificado manualmente via Vite proxy: creaciï¿½n y ediciï¿½n de locations con `type: SAMPLES` (201/200), consulta de balances-expanded con/son `includeSamples` (200), y respuesta de `GET /api/v1/products/:id/batches` incluye `locationType`.
 - Documentado en `ARCHITECTURE.md` (modelo `Location` + regla de negocio SAMPLES) y `API_REFERENCE.md` (`balances-expanded` con `includeSamples`, tipos de location, `locationType` en batches, nota `PRODUCT_SAMPLE` en movimientos).
 
 ---
@@ -434,23 +434,23 @@
 ## **[17 Sep 2026] Rama multiciudad: departamentos, GeoService, WarehouseServedDepartment**
 
 ### Contexto
-- Refactorización de la discriminación por `city` ? `department` en todo el stack, habilitando soporte multi-departamento dentro de una ciudad y georeferenciación vía Nominatim.
-- Migration `20260914000000_warehouse_served_department` es **non-destructive** (columnas nullable + backfill estático de ciudades bolivianas ? departamentos).
+- Refactorizaciï¿½n de la discriminaciï¿½n por `city` ? `department` en todo el stack, habilitando soporte multi-departamento dentro de una ciudad y georeferenciaciï¿½n vï¿½a Nominatim.
+- Migration `20260914000000_warehouse_served_department` es **non-destructive** (columnas nullable + backfill estï¿½tico de ciudades bolivianas ? departamentos).
 - Branch-scoped usuarios SALES ahora reciben `warehouseDepartments` en `AuthContext` (= `Warehouse.department` + `WarehouseServedDepartment`), y las queries operativas/reportes filtran por `department` en lugar de `city`.
-- `BRANCH_PROVIDER` (almacén tipo PROVIDER) ve todas las solicitudes sin filtro de ciudad, manteniendo autonomía solo en reportes de stock.
+- `BRANCH_PROVIDER` (almacï¿½n tipo PROVIDER) ve todas las solicitudes sin filtro de ciudad, manteniendo autonomï¿½a solo en reportes de stock.
 
 ### Cambios principales
 
 #### Schema Prisma (`20260914000000_warehouse_served_department`)
 - Nueva tabla `WarehouseServedDepartment` (tenantId+warehouseId+department, unique tenantId+department).
 - Nuevas columnas nullable `department` en: `Warehouse`, `Customer`, `Quote`, `SalesOrder`, `Notification`, `StockMovementRequest`, `SupplyPurchaseList`.
-- Backfill: mapea ciudades bolivianas conocidas ? departamentos (9 departamentos). Unalmacenamiento SALES recibe automáticamente su `WarehouseServedDepartment` con su propio `department`.
-- Nuevos índices: `StockMovementRequest.tenantId_requestedDepartment`, `StockMovementRequest.tenantId_requestedDepartment_status`, `Notification.tenantId_department_createdAt`.
+- Backfill: mapea ciudades bolivianas conocidas ? departamentos (9 departamentos). Unalmacenamiento SALES recibe automï¿½ticamente su `WarehouseServedDepartment` con su propio `department`.
+- Nuevos ï¿½ndices: `StockMovementRequest.tenantId_requestedDepartment`, `StockMovementRequest.tenantId_requestedDepartment_status`, `Notification.tenantId_department_createdAt`.
 
 #### Backend
-- **`backend/src/application/geo/geoService.ts`**: GeoService con datos estáticos de Bolivia (9 departamentos, 11 ciudades) + integración Nominatim para otros países. Configuración vía env vars: `NOMINATIM_BASE_URL`, `NOMINATIM_EMAIL`, `NOMINATIM_RATE_LIMIT_MS`.
+- **`backend/src/application/geo/geoService.ts`**: GeoService con datos estï¿½ticos de Bolivia (9 departamentos, 11 ciudades) + integraciï¿½n Nominatim para otros paï¿½ses. Configuraciï¿½n vï¿½a env vars: `NOMINATIM_BASE_URL`, `NOMINATIM_EMAIL`, `NOMINATIM_RATE_LIMIT_MS`.
 - **`backend/src/shared/geo.ts`**: funciones `cityToDepartment`, `isValidDepartment`, `resolveDepartmentForCity` (delega a GeoService).
-- **`backend/src/application/security/branch.ts`**: helpers `branchDepartmentsOf`, `branchDepartmentsOfMissing`, `branchWarehouseIdOf`, `branchWarehouseIdOfMissing` — usados en lugar del antiguo `branchCityOf`.
+- **`backend/src/application/security/branch.ts`**: helpers `branchDepartmentsOf`, `branchDepartmentsOfMissing`, `branchWarehouseIdOf`, `branchWarehouseIdOfMissing` ï¿½ usados en lugar del antiguo `branchCityOf`.
 - **`backend/src/adapters/http/server.ts`**: `AuthContext` ahora incluye `warehouseDepartments` (resolviendo `WarehouseServedDepartment` para usuarios SALES branch-scoped). Se registra `registerGeoRoutes(app)`.
 - **`backend/src/adapters/http/routes/geo.ts`** (nuevo): endpoints `/api/v1/geo/countries`, `/countries/:code`, `/admin-level1`, `/cities`, `/reverse`, `/currency/:code`, `/resolve-department`.
 - **`backend/src/adapters/http/routes/warehouses.ts`**: 
@@ -468,11 +468,11 @@
 - `frontend/src/hooks/usePermissions.ts`: expone `warehouseDepartments`, `warehouseType`.
 - `frontend/src/pages/warehouse/WarehousesPage.tsx`: panel de departamentos servidos por sucursal.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK (backend + frontend).
 - `npx prisma generate` OK (cliente regenerado con `WarehouseServedDepartment`).
-- Migration es **non-destructive**: columnas nullable, backfill estático (offline, sin API keys).
-- `deploy.sh` aplica la migration vía `prisma migrate deploy`.
+- Migration es **non-destructive**: columnas nullable, backfill estï¿½tico (offline, sin API keys).
+- `deploy.sh` aplica la migration vï¿½a `prisma migrate deploy`.
 - Env vars nuevas (opcionales): `NOMINATIM_BASE_URL`, `NOMINATIM_EMAIL`, `NOMINATIM_RATE_LIMIT_MS`.
 - `ensureSystemRoles.ts` ya sembraba `BRANCH_PROVIDER` (desde v2.2.1).
 - Documentado en `ARCHITECTURE.md` y `API_REFERENCE.md`.
@@ -482,148 +482,148 @@
 ## **[07 Sep 2026] Doble filtro de sub-almacenes por ciudad del cliente + warehouseId del usuario en procesamiento de cotizaciones**
 
 ### Contexto
-- El flujo de creación de cotizaciones (`SellerCatalogPage.tsx`) ya usaba `warehouseId` del usuario para filtrar sub-almacenes (fix del [07 Sep 2026] anterior). Sin embargo, el flujo de **edición** de cotización (`QuoteDetailPage.tsx`) y el flujo de **procesamiento** de cotización (`QuotesPage.tsx`) seguían usando el filtrado por **ciudad del cliente**, tomando el primer warehouse de la ciudad — lo que mezclaba sub-almacenes entre sucursales de la misma ciudad (p.ej. SUC-LPZ SALES y SUC-NACIONAL PROVIDER en LA PAZ).
+- El flujo de creaciï¿½n de cotizaciones (`SellerCatalogPage.tsx`) ya usaba `warehouseId` del usuario para filtrar sub-almacenes (fix del [07 Sep 2026] anterior). Sin embargo, el flujo de **ediciï¿½n** de cotizaciï¿½n (`QuoteDetailPage.tsx`) y el flujo de **procesamiento** de cotizaciï¿½n (`QuotesPage.tsx`) seguï¿½an usando el filtrado por **ciudad del cliente**, tomando el primer warehouse de la ciudad ï¿½ lo que mezclaba sub-almacenes entre sucursales de la misma ciudad (p.ej. SUC-LPZ SALES y SUC-NACIONAL PROVIDER en LA PAZ).
 
 ### Cambios principales
 
 #### Backend
-- **`GET /api/v1/warehouses/sub-locations`**: el WHERE clause dejó de ser XOR (priorizaba `warehouseId` o `city` por separado) para ser un **AND**: cuando se envían ambos parámetros (`city` + `warehouseId`), se filtra por `warehouse.id = warehouseId AND warehouse.city = city`. Esto garantiza que los sub-almacenes mostrados pertenezcan tanto a la ciudad del cliente como al warehouse del usuario que procesa la orden. El esquema `subLocationsQuerySchema` ya aceptaba ambos campos.
+- **`GET /api/v1/warehouses/sub-locations`**: el WHERE clause dejï¿½ de ser XOR (priorizaba `warehouseId` o `city` por separado) para ser un **AND**: cuando se envï¿½an ambos parï¿½metros (`city` + `warehouseId`), se filtra por `warehouse.id = warehouseId AND warehouse.city = city`. Esto garantiza que los sub-almacenes mostrados pertenezcan tanto a la ciudad del cliente como al warehouse del usuario que procesa la orden. El esquema `subLocationsQuerySchema` ya aceptaba ambos campos.
 
-#### Frontend — `QuotesPage.tsx` (modal "Procesar cotización")
-- Se agregó `usePermissions()` y se obtiene `userWarehouseId` (el `warehouseId` del usuario autenticado).
-- `fetchSubLocations` ahora recibe `warehouseId` y lo envía como query param al endpoint `sub-locations` junto con `city` (ciudad del cliente), aplicando el **doble filtro**.
-- La query `subLocationsQuery` pasa `userWarehouseId` en el key, en el queryFn y en la condición `enabled` (solo se ejecuta si el usuario tiene warehouse asignado).
-- El `Select` de "Ubicación / Sub almacén" muestra "Sin sucursal asignada" y se deshabilita cuando el usuario no tiene warehouse; el placeholder del "Automático" refleja que busca ubicaciones de la sucursal en la ciudad del cliente.
-- La selección de lotes (FEFO) ya estaba filtrada por `locationId` (sub-almacén específico), por lo que los lotes mostrados corresponden únicamente a los sub-almacenes filtrados.
+#### Frontend ï¿½ `QuotesPage.tsx` (modal "Procesar cotizaciï¿½n")
+- Se agregï¿½ `usePermissions()` y se obtiene `userWarehouseId` (el `warehouseId` del usuario autenticado).
+- `fetchSubLocations` ahora recibe `warehouseId` y lo envï¿½a como query param al endpoint `sub-locations` junto con `city` (ciudad del cliente), aplicando el **doble filtro**.
+- La query `subLocationsQuery` pasa `userWarehouseId` en el key, en el queryFn y en la condiciï¿½n `enabled` (solo se ejecuta si el usuario tiene warehouse asignado).
+- El `Select` de "Ubicaciï¿½n / Sub almacï¿½n" muestra "Sin sucursal asignada" y se deshabilita cuando el usuario no tiene warehouse; el placeholder del "Automï¿½tico" refleja que busca ubicaciones de la sucursal en la ciudad del cliente.
+- La selecciï¿½n de lotes (FEFO) ya estaba filtrada por `locationId` (sub-almacï¿½n especï¿½fico), por lo que los lotes mostrados corresponden ï¿½nicamente a los sub-almacenes filtrados.
 
-#### Frontend — `QuoteDetailPage.tsx` (edición de cotización)
-- Se aplicó el mismo patrón de `SellerCatalogPage.tsx`: `fetchLocations` ahora recibe `warehouseId` (del usuario vía `usePermissions`) y consulta `GET /api/v1/warehouses/{userWarehouseId}/locations?isActive=true`, en lugar del viejo lookup por ciudad que tomaba el primer warehouse.
-- Se eliminó `fetchCustomerDetail` y `customerDetailQuery` (ya no se necesita la ciudad del cliente para filtrar sub-almacenes).
-- El `Select` de "Tipo de venta (Sub almacén)" usa `userWarehouseId` para el placeholder y el disabled.
+#### Frontend ï¿½ `QuoteDetailPage.tsx` (ediciï¿½n de cotizaciï¿½n)
+- Se aplicï¿½ el mismo patrï¿½n de `SellerCatalogPage.tsx`: `fetchLocations` ahora recibe `warehouseId` (del usuario vï¿½a `usePermissions`) y consulta `GET /api/v1/warehouses/{userWarehouseId}/locations?isActive=true`, en lugar del viejo lookup por ciudad que tomaba el primer warehouse.
+- Se eliminï¿½ `fetchCustomerDetail` y `customerDetailQuery` (ya no se necesita la ciudad del cliente para filtrar sub-almacenes).
+- El `Select` de "Tipo de venta (Sub almacï¿½n)" usa `userWarehouseId` para el placeholder y el disabled.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en backend y frontend.
 - Sin migraciones Prisma nuevas.
 - Sin cambios de backend que requieran deploy de base de datos.
 
 ---
 
-## **[07 Sep 2026] Discriminación por warehouseId (no por ciudad) + Notification.warehouseId + fix catálogo vendedor**
+## **[07 Sep 2026] Discriminaciï¿½n por warehouseId (no por ciudad) + Notification.warehouseId + fix catï¿½logo vendedor**
 
 ### Contexto
-- Por primera vez un tenant (Febsa) opera con **dos sucursales en la misma ciudad** (`SUC-LPZ` SALES y `SUC-NACIONAL` PROVIDER, ambas en `LA PAZ`). El sistema estaba diseñado bajo la asunción "1 ciudad = 1 sucursal" y discriminaba por `Warehouse.city` en múltiples endpoints, lo que mezclaba locations/inventario entre sucursales.
-- La única excepción correcta al filtrado por ciudad es **`Customer.city` y `SalesOrder.deliveryCity`** (los clientes son por ciudad, no por sucursal); todo lo demás debe usar `warehouseId` o `locationId`.
+- Por primera vez un tenant (Febsa) opera con **dos sucursales en la misma ciudad** (`SUC-LPZ` SALES y `SUC-NACIONAL` PROVIDER, ambas en `LA PAZ`). El sistema estaba diseï¿½ado bajo la asunciï¿½n "1 ciudad = 1 sucursal" y discriminaba por `Warehouse.city` en mï¿½ltiples endpoints, lo que mezclaba locations/inventario entre sucursales.
+- La ï¿½nica excepciï¿½n correcta al filtrado por ciudad es **`Customer.city` y `SalesOrder.deliveryCity`** (los clientes son por ciudad, no por sucursal); todo lo demï¿½s debe usar `warehouseId` o `locationId`.
 
 ### Cambios principales
 
 #### Schema Prisma
-- **`Notification.warehouseId String?`** con FK a `Warehouse` (`onDelete: SetNull`) e índice `@@index([tenantId, warehouseId, createdAt])`.
-- **`Warehouse.notifications Notification[]`** (relación inversa).
-- Migración nueva: `20260907130000_notification_warehouse_id/migration.sql`. Se aplica vía `prisma migrate deploy` (incluido en `deploy.sh`).
-- Backfill en local: 1867/1888 notificaciones con `city` no nulo quedaron con `warehouseId` poblado (resolución por ciudad única); 21 quedaron NULL (caso multi-warehouse en misma ciudad, ambigüedad legítima).
+- **`Notification.warehouseId String?`** con FK a `Warehouse` (`onDelete: SetNull`) e ï¿½ndice `@@index([tenantId, warehouseId, createdAt])`.
+- **`Warehouse.notifications Notification[]`** (relaciï¿½n inversa).
+- Migraciï¿½n nueva: `20260907130000_notification_warehouse_id/migration.sql`. Se aplica vï¿½a `prisma migrate deploy` (incluido en `deploy.sh`).
+- Backfill en local: 1867/1888 notificaciones con `city` no nulo quedaron con `warehouseId` poblado (resoluciï¿½n por ciudad ï¿½nica); 21 quedaron NULL (caso multi-warehouse en misma ciudad, ambigï¿½edad legï¿½tima).
 
-#### Backend — filtros por `branchCityOf` reemplazados por `branchWarehouseIdOf` / `branchOwnWarehouseIdOf`
-- `stock.ts` — refactor de 8 endpoints (`/returns`, `/returns/:id`, `/movement-requests` GET/POST/PUT/cancel/plan/confirm, `bulk-fulfill` y auto-apply transfer en `bulk-transfers`): todos los `where: { requestedCity: { equals: branchCity } }` pasan a `where: { warehouseId: branchWarehouseId }`. La validación de consistencia `toLocation.warehouseId` vs `req.warehouseId` reemplaza la vieja comparación por ciudad.
-- `products.ts` — auto-fulfill de batches (`POST /api/v1/products/:id/batches`) ahora busca solicitudes pendientes por `warehouseId` del location destino (no por `requestedCity`).
-- `salesQuotes.ts` — `GET /api/v1/sales/quotes/sub-warehouses` filtra por `warehouseId` del usuario (no por ciudad). Nuevo helper local `branchWarehouseIdOf`.
-- `warehouses.ts` — `GET /api/v1/warehouses` ahora acepta `city`, `isActive` y `type` como query params opcionales; `GET /api/v1/warehouses/sub-locations` acepta `warehouseId` además de `city`.
-- `reports.ts` — 5 endpoints de movement-requests (`summary`, `by-city`, `flows`, `fulfilled`, `:id/trace`) cambian la cláusula `requestedCity = branchCity` por `warehouseId = branchOwnWh` (helper ya existente). `BRANCH_PROVIDER` también queda aislado a su propio warehouse.
+#### Backend ï¿½ filtros por `branchCityOf` reemplazados por `branchWarehouseIdOf` / `branchOwnWarehouseIdOf`
+- `stock.ts` ï¿½ refactor de 8 endpoints (`/returns`, `/returns/:id`, `/movement-requests` GET/POST/PUT/cancel/plan/confirm, `bulk-fulfill` y auto-apply transfer en `bulk-transfers`): todos los `where: { requestedCity: { equals: branchCity } }` pasan a `where: { warehouseId: branchWarehouseId }`. La validaciï¿½n de consistencia `toLocation.warehouseId` vs `req.warehouseId` reemplaza la vieja comparaciï¿½n por ciudad.
+- `products.ts` ï¿½ auto-fulfill de batches (`POST /api/v1/products/:id/batches`) ahora busca solicitudes pendientes por `warehouseId` del location destino (no por `requestedCity`).
+- `salesQuotes.ts` ï¿½ `GET /api/v1/sales/quotes/sub-warehouses` filtra por `warehouseId` del usuario (no por ciudad). Nuevo helper local `branchWarehouseIdOf`.
+- `warehouses.ts` ï¿½ `GET /api/v1/warehouses` ahora acepta `city`, `isActive` y `type` como query params opcionales; `GET /api/v1/warehouses/sub-locations` acepta `warehouseId` ademï¿½s de `city`.
+- `reports.ts` ï¿½ 5 endpoints de movement-requests (`summary`, `by-city`, `flows`, `fulfilled`, `:id/trace`) cambian la clï¿½usula `requestedCity = branchCity` por `warehouseId = branchOwnWh` (helper ya existente). `BRANCH_PROVIDER` tambiï¿½n queda aislado a su propio warehouse.
 - `notifications.ts`:
-  - `GET /api/v1/notifications` (scope:branch): el filtro prioriza `warehouseId = branchWh` y cae a `city = branchCity` solo cuando la notificación no tiene `warehouseId` poblado (compatibilidad legacy).
+  - `GET /api/v1/notifications` (scope:branch): el filtro prioriza `warehouseId = branchWh` y cae a `city = branchCity` solo cuando la notificaciï¿½n no tiene `warehouseId` poblado (compatibilidad legacy).
   - `POST /api/v1/notifications/send-bulk-transfer`: `Set<city>` reemplazado por `Set<warehouseId>`. Se crea **una notification por warehouse** (origen y destino), cada una con `warehouseId` y `city` (compat).
 
 #### Frontend
-- `pages/stock/BulkFulfillRequestsPage.tsx` — `groupedRequests` agrupa siempre por `warehouse.id`. Si una solicitud llega sin `warehouse` queda en un grupo "Sin sucursal asignada" (no se atiende).
-- `pages/reports/StockReportsPage.tsx` — hoja Excel "Solicitudes ciudad" renombrada a "Solicitudes por sucursal".
-- `pages/catalog/SellerCatalogPage.tsx` (**fix bug Catálogo Vendedor**) — la función `fetchLocations` ya no busca sub-almacenes por **ciudad del cliente** (rompía con multi-sucursal, devolvía los del PROVIDER a un vendedor SALES). Ahora recibe el `warehouseId` del usuario autenticado (vía `usePermissions`) y consulta `GET /api/v1/warehouses/{userWarehouseId}/locations?isActive=true`. Así cada vendedor ve los sub-almacenes de su propia sucursal, sin importar la ciudad del cliente.
+- `pages/stock/BulkFulfillRequestsPage.tsx` ï¿½ `groupedRequests` agrupa siempre por `warehouse.id`. Si una solicitud llega sin `warehouse` queda en un grupo "Sin sucursal asignada" (no se atiende).
+- `pages/reports/StockReportsPage.tsx` ï¿½ hoja Excel "Solicitudes ciudad" renombrada a "Solicitudes por sucursal".
+- `pages/catalog/SellerCatalogPage.tsx` (**fix bug Catï¿½logo Vendedor**) ï¿½ la funciï¿½n `fetchLocations` ya no busca sub-almacenes por **ciudad del cliente** (rompï¿½a con multi-sucursal, devolvï¿½a los del PROVIDER a un vendedor SALES). Ahora recibe el `warehouseId` del usuario autenticado (vï¿½a `usePermissions`) y consulta `GET /api/v1/warehouses/{userWarehouseId}/locations?isActive=true`. Asï¿½ cada vendedor ve los sub-almacenes de su propia sucursal, sin importar la ciudad del cliente.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en backend y frontend.
 - Build OK en backend y frontend.
-- Una migración Prisma nueva: `20260907130000_notification_warehouse_id` — el `deploy.sh` la aplica vía `prisma migrate deploy`.
-- Backfill de `Notification.warehouseId` recomendado también en producción (mismo SQL que `18_notification_backfill.sql` + `22_backfill_demo_scz.sql`).
-- Verificado en local con `febsa.lpz@gmail.com` (SUC-LPZ SALES): el catálogo vendedor ya muestra `Institucional` y `Privado` de SUC-LPZ, no los del SUC-NACIONAL PROVIDER.
+- Una migraciï¿½n Prisma nueva: `20260907130000_notification_warehouse_id` ï¿½ el `deploy.sh` la aplica vï¿½a `prisma migrate deploy`.
+- Backfill de `Notification.warehouseId` recomendado tambiï¿½n en producciï¿½n (mismo SQL que `18_notification_backfill.sql` + `22_backfill_demo_scz.sql`).
+- Verificado en local con `febsa.lpz@gmail.com` (SUC-LPZ SALES): el catï¿½logo vendedor ya muestra `Institucional` y `Privado` de SUC-LPZ, no los del SUC-NACIONAL PROVIDER.
 
 ---
 
-## **[04 Sep 2026] Auditoría de ventas cruzadas (tenant Febsa) + reconciliación manual de balance Abasor 75 mg / CBB**
+## **[04 Sep 2026] Auditorï¿½a de ventas cruzadas (tenant Febsa) + reconciliaciï¿½n manual de balance Abasor 75 mg / CBB**
 
 ### Incidente
-- En el tenant **Febsa** se detectaron ventas (órdenes `OV-...`) cuyo `StockMovement` (tipo `OUT`, `referenceType='SALES_ORDER'`) salió de un almacén en una ciudad distinta al `deliveryCity` del cliente. Ejemplo concreto: ventas con `deliveryCity='SANTA CRUZ DE LA SIERRA'` o `'COCHABAMBA'` cuyo stock se descontó de `SUC-SCZ` o `SUC-LPZ` en lugar del almacén local.
-- 14 movimientos anómalos en 10 órdenes (Feb 2026 y Ago 2026), agrupados en 2 clusters por usuario (`febsa.scz@gmail.com` y `camilo.jadue84@gmail.com`). Detalle completo en `anomalias_febsa.md`.
+- En el tenant **Febsa** se detectaron ventas (ï¿½rdenes `OV-...`) cuyo `StockMovement` (tipo `OUT`, `referenceType='SALES_ORDER'`) saliï¿½ de un almacï¿½n en una ciudad distinta al `deliveryCity` del cliente. Ejemplo concreto: ventas con `deliveryCity='SANTA CRUZ DE LA SIERRA'` o `'COCHABAMBA'` cuyo stock se descontï¿½ de `SUC-SCZ` o `SUC-LPZ` en lugar del almacï¿½n local.
+- 14 movimientos anï¿½malos en 10 ï¿½rdenes (Feb 2026 y Ago 2026), agrupados en 2 clusters por usuario (`febsa.scz@gmail.com` y `camilo.jadue84@gmail.com`). Detalle completo en `anomalias_febsa.md`.
 
-### Reconciliación de saldo (operación one-shot)
+### Reconciliaciï¿½n de saldo (operaciï¿½n one-shot)
 - Producto afectado: **Abasor 75 mg** en **SUC-CBB** (Cochabamba).
-- En la base de datos (respaldo local y luego producción `192.168.10.57`) el `InventoryBalance` mostraba saldos que no cuadraban con el kardex (recomputado de `StockMovement`).
-- Ajustes aplicados vía SQL directo (transacción + COMMIT, validado previamente que no había reservas activas ni `reservedQuantity > 0`):
+- En la base de datos (respaldo local y luego producciï¿½n `192.168.10.57`) el `InventoryBalance` mostraba saldos que no cuadraban con el kardex (recomputado de `StockMovement`).
+- Ajustes aplicados vï¿½a SQL directo (transacciï¿½n + COMMIT, validado previamente que no habï¿½a reservas activas ni `reservedQuantity > 0`):
 
-  | Balance | Antes | Después | Entorno |
+  | Balance | Antes | Despuï¿½s | Entorno |
   |---|---|---|---|
   | Lote `30-26264` / Institucional / CBB | 28,320 | **0** | local |
   | Lote `26279` / Privado / CBB | 18,150 | **10,470** | local |
-  | Lote `30-26264` / Institucional / CBB | 27,420 | **0** | producción |
-  | Lote `26279` / Privado / CBB | 18,150 | **9,570** | producción |
+  | Lote `30-26264` / Institucional / CBB | 27,420 | **0** | producciï¿½n |
+  | Lote `26279` / Privado / CBB | 18,150 | **9,570** | producciï¿½n |
 
-- Scripts SQL: `C:\Users\arman\AppData\Local\Temp\kilo\12_fix_balance.sql` (con `COMMIT` al final) y `13_verify.sql` para validación post-aplicación.
+- Scripts SQL: `C:\Users\arman\AppData\Local\Temp\kilo\12_fix_balance.sql` (con `COMMIT` al final) y `13_verify.sql` para validaciï¿½n post-aplicaciï¿½n.
 
-### Sugerencia de revisión de código (para evitar reincidencia)
-- **Backend — selección de almacén origen en el flujo de ventas**:
-  - `backend/src/application/stock/stockMovementService.ts`: confirmar que, al resolver el `fromLocationId` para un `OUT` con `referenceType='SALES_ORDER'`, se filtra estrictamente por la ciudad del cliente (`SalesOrder.deliveryCity` o `Customer.city`) o por el `warehouseId` del usuario vendedor. Hoy el síntoma sugiere que el resolver cae al "primer location con stock del lote" sin considerar la geografía.
-  - `backend/src/adapters/http/routes/salesOrders.ts` (rutas de fulfillment / `deliver`): auditar el helper que arma el payload de stock. Si delega en `stockMovementService.createStockMovementTx`, validar que el caller pase `fromLocationId`/`fromWarehouseId` con scope de ciudad, y que el servicio rechace (con `409` o `422`) cuando el almacén no pertenezca a la ciudad esperada.
-  - `backend/src/adapters/http/routes/stock.ts` (generadores de `OUT` para transferencias y devoluciones): confirmar que la selección de lote para `OUT` con `referenceType='SALES_ORDER'` no usa FEFO ciego sobre TODA la tenant, sino que acota a las locations del almacén geográficamente válido.
-- **Backend — modelo de datos**:
-  - `SalesOrder` ya tiene `deliveryCity`; considerar agregar `sourceWarehouseId` (o `sourceLocationId`) explícito al crear la línea de la venta, de modo que la generación del `OUT` no tenga que "re-descubrir" el origen desde el stock. Esto da trazabilidad y previene ambigüedad cuando un mismo lote existe en varios almacenes.
-  - `Batch` no tiene `warehouseId` propio (se infiere por location). Documentar mejor esta convención y, si es viable, denormalizar el `warehouseId` del último ingreso para acelerar validaciones geográficas.
-- **Backend — guardas**:
-  - En `stockMovementService.createStockMovementTx` (o donde se cree el `OUT` de venta): agregar validación previa que compare `Warehouse.city` del `fromLocationId` contra `SalesOrder.deliveryCity`; lanzar error explícito si no coinciden. Idem para `SALES_ORDER` contra `Customer.city` como fallback.
-  - En `salesOrders.ts` y `stock.ts`: rechazar `POST` con `409 VERSION_CONFLICT` o `422 CITY_MISMATCH` cuando el lote seleccionado por FEFO pertenece a un almacén fuera de la ciudad de entrega.
-- **Frontend — UX defensiva**:
-  - `frontend/src/pages/sales/QuoteDetailPage.tsx` y `frontend/src/pages/sales/OrdersPage.tsx`: al confirmar una venta, mostrar el **almacén origen** que se va a descontar (no solo el lote). Si el cliente tiene una ciudad definida, exigir coincidencia antes de habilitar "Confirmar".
+### Sugerencia de revisiï¿½n de cï¿½digo (para evitar reincidencia)
+- **Backend ï¿½ selecciï¿½n de almacï¿½n origen en el flujo de ventas**:
+  - `backend/src/application/stock/stockMovementService.ts`: confirmar que, al resolver el `fromLocationId` para un `OUT` con `referenceType='SALES_ORDER'`, se filtra estrictamente por la ciudad del cliente (`SalesOrder.deliveryCity` o `Customer.city`) o por el `warehouseId` del usuario vendedor. Hoy el sï¿½ntoma sugiere que el resolver cae al "primer location con stock del lote" sin considerar la geografï¿½a.
+  - `backend/src/adapters/http/routes/salesOrders.ts` (rutas de fulfillment / `deliver`): auditar el helper que arma el payload de stock. Si delega en `stockMovementService.createStockMovementTx`, validar que el caller pase `fromLocationId`/`fromWarehouseId` con scope de ciudad, y que el servicio rechace (con `409` o `422`) cuando el almacï¿½n no pertenezca a la ciudad esperada.
+  - `backend/src/adapters/http/routes/stock.ts` (generadores de `OUT` para transferencias y devoluciones): confirmar que la selecciï¿½n de lote para `OUT` con `referenceType='SALES_ORDER'` no usa FEFO ciego sobre TODA la tenant, sino que acota a las locations del almacï¿½n geogrï¿½ficamente vï¿½lido.
+- **Backend ï¿½ modelo de datos**:
+  - `SalesOrder` ya tiene `deliveryCity`; considerar agregar `sourceWarehouseId` (o `sourceLocationId`) explï¿½cito al crear la lï¿½nea de la venta, de modo que la generaciï¿½n del `OUT` no tenga que "re-descubrir" el origen desde el stock. Esto da trazabilidad y previene ambigï¿½edad cuando un mismo lote existe en varios almacenes.
+  - `Batch` no tiene `warehouseId` propio (se infiere por location). Documentar mejor esta convenciï¿½n y, si es viable, denormalizar el `warehouseId` del ï¿½ltimo ingreso para acelerar validaciones geogrï¿½ficas.
+- **Backend ï¿½ guardas**:
+  - En `stockMovementService.createStockMovementTx` (o donde se cree el `OUT` de venta): agregar validaciï¿½n previa que compare `Warehouse.city` del `fromLocationId` contra `SalesOrder.deliveryCity`; lanzar error explï¿½cito si no coinciden. Idem para `SALES_ORDER` contra `Customer.city` como fallback.
+  - En `salesOrders.ts` y `stock.ts`: rechazar `POST` con `409 VERSION_CONFLICT` o `422 CITY_MISMATCH` cuando el lote seleccionado por FEFO pertenece a un almacï¿½n fuera de la ciudad de entrega.
+- **Frontend ï¿½ UX defensiva**:
+  - `frontend/src/pages/sales/QuoteDetailPage.tsx` y `frontend/src/pages/sales/OrdersPage.tsx`: al confirmar una venta, mostrar el **almacï¿½n origen** que se va a descontar (no solo el lote). Si el cliente tiene una ciudad definida, exigir coincidencia antes de habilitar "Confirmar".
   - `frontend/src/pages/catalog/ProductDetailPage.tsx` (selector de lote en fulfillment): agrupar los lotes por `Warehouse:Location` y resaltar los de la ciudad del cliente, evitando que el operador tome un lote "equivocado" por error.
-- **Auditoría post-deploy**:
-  - Crear un job (puede ser un endpoint admin tipo `GET /api/v1/admin/audit/cross-city-sales?from=&to=`) que ejecute la query del reporte `anomalias_febsa.md` (revisión de `OUT` con `referenceType='SALES_ORDER'` cuyo `Warehouse.city ? SalesOrder.deliveryCity`) y devuelva los hallazgos. Programarlo diario/semanal hasta validar que el fix elimina las ocurrencias.
-  - Extender el chequeo a todos los tenants (no solo Febsa); el patrón podría repetirse.
+- **Auditorï¿½a post-deploy**:
+  - Crear un job (puede ser un endpoint admin tipo `GET /api/v1/admin/audit/cross-city-sales?from=&to=`) que ejecute la query del reporte `anomalias_febsa.md` (revisiï¿½n de `OUT` con `referenceType='SALES_ORDER'` cuyo `Warehouse.city ? SalesOrder.deliveryCity`) y devuelva los hallazgos. Programarlo diario/semanal hasta validar que el fix elimina las ocurrencias.
+  - Extender el chequeo a todos los tenants (no solo Febsa); el patrï¿½n podrï¿½a repetirse.
 
-### Operación
+### Operaciï¿½n
 - Cambios solo de datos (UPDATE directo con COMMIT), no se modificaron archivos del repositorio en esta incidencia.
 - Sin migraciones Prisma.
-- Verificación post-aplicación: kardex y `InventoryBalance` cuadran en CBB (10,470 en local, 9,570 en producción, diferencia atribuible a un `MANUAL_DISCARD` adicional que se ejecutó en producción).
+- Verificaciï¿½n post-aplicaciï¿½n: kardex y `InventoryBalance` cuadran en CBB (10,470 en local, 9,570 en producciï¿½n, diferencia atribuible a un `MANUAL_DISCARD` adicional que se ejecutï¿½ en producciï¿½n).
 
 ---
 
-## **[02 Sep 2026] Permitir atención de solicitudes con cantidad mayor a la solicitada (over-fulfillment)**
+## **[02 Sep 2026] Permitir atenciï¿½n de solicitudes con cantidad mayor a la solicitada (over-fulfillment)**
 
 ### Objetivo alcanzado
-- Ahora se puede atender una solicitud de movimiento con una **cantidad mayor a la solicitada** (over-fulfillment). Antes el backend rechazaba con `400` si `item.quantity > requestRemainingQty`. El límite ahora es solo el stock disponible en el almacén origen.
+- Ahora se puede atender una solicitud de movimiento con una **cantidad mayor a la solicitada** (over-fulfillment). Antes el backend rechazaba con `400` si `item.quantity > requestRemainingQty`. El lï¿½mite ahora es solo el stock disponible en el almacï¿½n origen.
 
 ### Backend (`backend/src/adapters/http/routes/stock.ts`)
-- Se eliminó la validación en `bulk-fulfill` que bloqueaba cantidades mayores a lo solicitado (líneas 3326-3329). Ahora el comentario indica que el over-fulfillment es intencional.
-- El `remainingQuantity` del ítem de solicitud puede quedar negativo (el request se marca `SENT` igual, ya que `sumRemaining <= 1e-9`).
+- Se eliminï¿½ la validaciï¿½n en `bulk-fulfill` que bloqueaba cantidades mayores a lo solicitado (lï¿½neas 3326-3329). Ahora el comentario indica que el over-fulfillment es intencional.
+- El `remainingQuantity` del ï¿½tem de solicitud puede quedar negativo (el request se marca `SENT` igual, ya que `sumRemaining <= 1e-9`).
 
 ### Frontend (`frontend/src/pages/stock/BulkFulfillRequestsPageSimple.tsx`)
-- El lógica de `performFulfillment` ya no limita `take` a `needUnits` (cantidad solicitada): ahora toma `b.remainingUnits` completo del pool de lotes seleccionados.
-- Los campos de entrada (`Input type="number"`) ya usan `getBatchMaxSelectable(batch)` (sin `remainingQuantity`), permitiendo seleccionar hasta el límite de stock.
+- El lï¿½gica de `performFulfillment` ya no limita `take` a `needUnits` (cantidad solicitada): ahora toma `b.remainingUnits` completo del pool de lotes seleccionados.
+- Los campos de entrada (`Input type="number"`) ya usan `getBatchMaxSelectable(batch)` (sin `remainingQuantity`), permitiendo seleccionar hasta el lï¿½mite de stock.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en backend y frontend.
 - Build OK en backend y frontend.
 - Sin migraciones Prisma nuevas.
 
 ---
 
-## **[02 Sep 2026] Fix: caracteres ñ/acentos en exportaciones PDF**
+## **[02 Sep 2026] Fix: caracteres ï¿½/acentos en exportaciones PDF**
 
 ### Objetivo alcanzado
-- Los PDFs generados por el sistema (cotizaciones, trazabilidad, documentos de movimiento, catálogo) ahora renderizan correctamente caracteres especiales como **ñ, á, é, í, ó, ú, ü**.
+- Los PDFs generados por el sistema (cotizaciones, trazabilidad, documentos de movimiento, catï¿½logo) ahora renderizan correctamente caracteres especiales como **ï¿½, ï¿½, ï¿½, ï¿½, ï¿½, ï¿½, ï¿½**.
 
-### Causa raíz
+### Causa raï¿½z
 - jsPDF usa la fuente `helvetica` por defecto, que no incluye glifos para caracteres no-ASCII.
 - Las funciones `sanitizePdfText()` en `quotePdf.ts` y `traceabilityPdf.ts` eliminaban **todo** el texto no-ASCII (regex `/[^\x20-\x7E]/g`).
 
-### Solución
+### Soluciï¿½n
 - **Nueva dependencia**: `dejavu-fonts-ttf` (fuente DejaVu Sans con soporte Unicode completo).
 - **Archivos TTF** copiados a `frontend/public/fonts/`: `DejaVuSans.ttf` y `DejaVuSans-Bold.ttf`.
-- **Nuevo módulo** `frontend/src/lib/pdfFonts.ts`: exporta `PDF_FONT_FAMILY = 'DejaVuSans'` y `registerPdfFonts(pdf)` para registrar la fuente en jsPDF.
+- **Nuevo mï¿½dulo** `frontend/src/lib/pdfFonts.ts`: exporta `PDF_FONT_FAMILY = 'DejaVuSans'` y `registerPdfFonts(pdf)` para registrar la fuente en jsPDF.
 - **5 archivos PDF actualizados** para usar `await registerPdfFonts(pdf)` y reemplazar `'helvetica'` con `PDF_FONT_FAMILY`:
   - `frontend/src/lib/exportPdf.ts`
   - `frontend/src/lib/quotePdf.ts`
@@ -633,389 +633,389 @@
 - **`sanitizePdfText()` corregida** en `quotePdf.ts` y `traceabilityPdf.ts`: ahora solo elimina caracteres de control (no-ASCII imprimibles se conservan).
 - **`exportLabelToPdf` hecha async** en `movementRequestDocsPdf.ts`: sus llamadores en `BulkTransferPage.tsx`, `BulkFulfillRequestsPage.tsx` y `StockReportsPage.tsx` ahora usan `await`.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend.
 - Build OK en frontend.
 - Sin cambios de backend ni migraciones Prisma.
 
-## **[21 Ago 2026] Ajustes finales de /stock/fulfill-requests (ítems móviles en 1 línea + cantidad en "Lo Solicitado")**
+## **[21 Ago 2026] Ajustes finales de /stock/fulfill-requests (ï¿½tems mï¿½viles en 1 lï¿½nea + cantidad en "Lo Solicitado")**
 
 ### Objetivo alcanzado
-- En la vista móvil de "Solicitudes a atender", cada ítem solicitado se muestra en **una sola línea** dentro de su recuadro (se quitó el ancho fijo `w-44` y se agregó `whitespace-nowrap`; el scroll horizontal ya existente absorbe el desborde). Se mantiene la grilla de hasta 3 productos por columna.
-- En el modal "Lo Solicitado", debajo del nombre de cada producto ahora se muestra **`cantidad x presentación`**. Antes mostraba solo "x presentación" porque usaba `product.remaining` (inexistente); se corrigió a `product.remainingQuantity`.
+- En la vista mï¿½vil de "Solicitudes a atender", cada ï¿½tem solicitado se muestra en **una sola lï¿½nea** dentro de su recuadro (se quitï¿½ el ancho fijo `w-44` y se agregï¿½ `whitespace-nowrap`; el scroll horizontal ya existente absorbe el desborde). Se mantiene la grilla de hasta 3 productos por columna.
+- En el modal "Lo Solicitado", debajo del nombre de cada producto ahora se muestra **`cantidad x presentaciï¿½n`**. Antes mostraba solo "x presentaciï¿½n" porque usaba `product.remaining` (inexistente); se corrigiï¿½ a `product.remainingQuantity`.
 
 ### `BulkFulfillRequestsPageSimple.tsx`
-- `renderRequestItems` (variante `mobile`): recuadro de ítem con `shrink-0 whitespace-nowrap` (sin `w-44`).
+- `renderRequestItems` (variante `mobile`): recuadro de ï¿½tem con `shrink-0 whitespace-nowrap` (sin `w-44`).
 - Modal "Lo Solicitado": `{product.remainingQuantity}x` en lugar de `{product.remaining}x`.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend (`npx tsc --noEmit`).
 - Sin cambios de backend ni migraciones Prisma nuevas.
 
 ---
 
-## **[21 Ago 2026] Accesos rápidos móviles: menú compacto de "Accesos rápidos" (emoji + título, 2 filas)**
+## **[21 Ago 2026] Accesos rï¿½pidos mï¿½viles: menï¿½ compacto de "Accesos rï¿½pidos" (emoji + tï¿½tulo, 2 filas)**
 
 ### Objetivo alcanzado
-- En `MovementQuickActions`, el menú "Accesos rápidos" se muestra en formato **compacto solo en móvil** (`useMediaQuery('(max-width: 767px)')`): cada tarjeta muestra **emoji (más pequeño, `text-xl`) + título**, sin descripción, en una grilla de **3 columnas** (5 ítems ? 2 filas). El indicador tipo botón (badge de pendientes) se conserva pero más pequeño (`h-5 min-w-5 text-[10px]`, arriba-derecha).
-- En escritorio (`sm:`+) se mantiene el diseño original de tarjeta completa (icono `text-2xl` + título + subtítulo, grilla `sm:grid-cols-2 lg:grid-cols-5`).
+- En `MovementQuickActions`, el menï¿½ "Accesos rï¿½pidos" se muestra en formato **compacto solo en mï¿½vil** (`useMediaQuery('(max-width: 767px)')`): cada tarjeta muestra **emoji (mï¿½s pequeï¿½o, `text-xl`) + tï¿½tulo**, sin descripciï¿½n, en una grilla de **3 columnas** (5 ï¿½tems ? 2 filas). El indicador tipo botï¿½n (badge de pendientes) se conserva pero mï¿½s pequeï¿½o (`h-5 min-w-5 text-[10px]`, arriba-derecha).
+- En escritorio (`sm:`+) se mantiene el diseï¿½o original de tarjeta completa (icono `text-2xl` + tï¿½tulo + subtï¿½tulo, grilla `sm:grid-cols-2 lg:grid-cols-5`).
 
 ### `MovementQuickActions.tsx`
-- `QuickActionCard` ahora acepta `compact?: boolean`; en modo compacto renderiza la variante centrada (emoji + título, badge reducido en esquina).
+- `QuickActionCard` ahora acepta `compact?: boolean`; en modo compacto renderiza la variante centrada (emoji + tï¿½tulo, badge reducido en esquina).
 - Contenedor: `grid grid-cols-3 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-5`.
 - `MovementQuickActions` calcula `isMobile` y lo pasa como `compact` a cada tarjeta.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend (`npx tsc --noEmit`).
 - Sin cambios de backend ni migraciones Prisma nuevas.
 
 ---
 
-## **[21 Ago 2026] Optimización móvil de /stock/fulfill-requests: responsive (solo móvil) + eliminación de input "Nota"**
+## **[21 Ago 2026] Optimizaciï¿½n mï¿½vil de /stock/fulfill-requests: responsive (solo mï¿½vil) + eliminaciï¿½n de input "Nota"**
 
 ### Objetivo alcanzado
-- Las mejoras de legibilidad de `/stock/fulfill-requests` (tarjetas compactas, grilla de ítems de 3 filas con scroll horizontal, y que los botones "Atender"/"Limpiar" queden al final con un solo scroll de página) **solo se aplican en vista móvil** (`useMediaQuery('(max-width: 767px)')`). En escritorio se conserva el diseño previo (tarjeta horizontal con ítems apilados a la derecha y la lista con scroll interno `max-h-60`).
-- Se eliminó el input "Nota (opcional)" del formulario principal para **todas las vistas** (estado `note`, su `Input` y su envío en el payload de `bulk-fulfill`). La nota de la *solicitud* (`request.note`) sigue mostrándose como ?? en cada tarjeta.
+- Las mejoras de legibilidad de `/stock/fulfill-requests` (tarjetas compactas, grilla de ï¿½tems de 3 filas con scroll horizontal, y que los botones "Atender"/"Limpiar" queden al final con un solo scroll de pï¿½gina) **solo se aplican en vista mï¿½vil** (`useMediaQuery('(max-width: 767px)')`). En escritorio se conserva el diseï¿½o previo (tarjeta horizontal con ï¿½tems apilados a la derecha y la lista con scroll interno `max-h-60`).
+- Se eliminï¿½ el input "Nota (opcional)" del formulario principal para **todas las vistas** (estado `note`, su `Input` y su envï¿½o en el payload de `bulk-fulfill`). La nota de la *solicitud* (`request.note`) sigue mostrï¿½ndose como ?? en cada tarjeta.
 
 ### `BulkFulfillRequestsPageSimple.tsx`
-- **Detección de vista**: `const isMobile = useMediaQuery('(max-width: 767px)')`.
-- **Lista de solicitudes**: en móvil el contenedor crece sin `max-h` (un único scroll de página, botones al pie); en escritorio mantiene `max-h-60 overflow-y-auto`.
-- **Tarjeta de solicitud (móvil)**: columna izquierda (solicitante, # de solicitud, nota, fecha y ubicación destino) apilada en fuente pequeña y negrita; abajo la cantidad de ítems (`N productos solicitados`).
-- **Tarjeta de solicitud (escritorio)**: diseño horizontal original — info en columna a la izquierda e ítems apilados verticalmente a la derecha (`flex-1 text-xs ml-4`).
-- **Ítems solicitados (móvil)**: recuadros en grilla de hasta **3 filas** (`grid grid-flow-col` con filas adaptadas: 1?`grid-rows-1`, 2?`grid-rows-2`, ?3?`grid-rows-3`) con scroll horizontal confinado al bloque de ítems (`overflow-x-auto`), evitando que el `<main>` ensanche la página.
-- **Ítems solicitados (escritorio)**: lista vertical simple (un ítem por línea), sin grilla ni scroll horizontal.
-- Helper `renderRequestItems(items, variant)` centraliza el render de ítems para ambas variantes.
+- **Detecciï¿½n de vista**: `const isMobile = useMediaQuery('(max-width: 767px)')`.
+- **Lista de solicitudes**: en mï¿½vil el contenedor crece sin `max-h` (un ï¿½nico scroll de pï¿½gina, botones al pie); en escritorio mantiene `max-h-60 overflow-y-auto`.
+- **Tarjeta de solicitud (mï¿½vil)**: columna izquierda (solicitante, # de solicitud, nota, fecha y ubicaciï¿½n destino) apilada en fuente pequeï¿½a y negrita; abajo la cantidad de ï¿½tems (`N productos solicitados`).
+- **Tarjeta de solicitud (escritorio)**: diseï¿½o horizontal original ï¿½ info en columna a la izquierda e ï¿½tems apilados verticalmente a la derecha (`flex-1 text-xs ml-4`).
+- **ï¿½tems solicitados (mï¿½vil)**: recuadros en grilla de hasta **3 filas** (`grid grid-flow-col` con filas adaptadas: 1?`grid-rows-1`, 2?`grid-rows-2`, ?3?`grid-rows-3`) con scroll horizontal confinado al bloque de ï¿½tems (`overflow-x-auto`), evitando que el `<main>` ensanche la pï¿½gina.
+- **ï¿½tems solicitados (escritorio)**: lista vertical simple (un ï¿½tem por lï¿½nea), sin grilla ni scroll horizontal.
+- Helper `renderRequestItems(items, variant)` centraliza el render de ï¿½tems para ambas variantes.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend (`npx tsc --noEmit`).
 - Sin cambios de backend ni migraciones Prisma nuevas.
 
 ---
 
-## **[21 Ago 2026] Optimización móvil de /catalog/products (listado y edición)**
+## **[21 Ago 2026] Optimizaciï¿½n mï¿½vil de /catalog/products (listado y ediciï¿½n)**
 
 ### Objetivo alcanzado
-- Los usuarios reportan uso frecuente de `/catalog/products` desde el navegador del teléfono móvil, donde la vista de escritorio no se leía bien. Se introducen ajustes de responsividad (Tailwind, breakpoint `md`) sin cambiar lógica ni endpoints.
+- Los usuarios reportan uso frecuente de `/catalog/products` desde el navegador del telï¿½fono mï¿½vil, donde la vista de escritorio no se leï¿½a bien. Se introducen ajustes de responsividad (Tailwind, breakpoint `md`) sin cambiar lï¿½gica ni endpoints.
 
 ### `ProductsListPage.tsx`
-- El listado inicial ahora tiene una **vista móvil compacta** (`block md:hidden`): una sola fila por producto con `Nombre comercial · stock (fuente pequeña) · botón "Ver"`. La tabla completa de escritorio queda solo en `md+`. La paginación (`PaginationCursor`) se mantiene debajo de ambas vistas cuando aplica.
+- El listado inicial ahora tiene una **vista mï¿½vil compacta** (`block md:hidden`): una sola fila por producto con `Nombre comercial ï¿½ stock (fuente pequeï¿½a) ï¿½ botï¿½n "Ver"`. La tabla completa de escritorio queda solo en `md+`. La paginaciï¿½n (`PaginationCursor`) se mantiene debajo de ambas vistas cuando aplica.
 
 ### `ProductDetailPage.tsx`
-- **Formulario "Editar producto"**: Nombre comercial, Nombre genérico y Descripción conservan fila completa; SKU, Costo, Precio unitario, Unidad base, Formato y Estado pasan a un grid compacto (`grid-cols-2` en móvil / `md:grid-cols-4`), dejando de ocupar una fila cada uno.
-- **Botones Guardar Cambios / Eliminar (Reactivar)**: ya no son gigantes en móvil — se apilan (`flex-col` ? `md:flex-row`) y reducen a `py-2.5 text-base` (`md:py-3 md:text-lg`), `w-full md:w-auto`.
-- **Presentaciones** (producto existente): se elimina la descripción explicativa; cada presentación se muestra como tarjeta de 2 filas (`nombre` / `unidades + acción`). El alta de presentación ahora abre un **`Modal`** mediante el botón "Agregar presentación" en la cabecera (antes era un bloque inline siempre visible).
-- **Lotes**: los botones de acción (`Adicionar` / `Editar` / `Eliminar`) muestran **solo el emoji en móvil** (`hidden md:inline` en el texto), liberando espacio para ver el número de lote cuando hay varias acciones.
+- **Formulario "Editar producto"**: Nombre comercial, Nombre genï¿½rico y Descripciï¿½n conservan fila completa; SKU, Costo, Precio unitario, Unidad base, Formato y Estado pasan a un grid compacto (`grid-cols-2` en mï¿½vil / `md:grid-cols-4`), dejando de ocupar una fila cada uno.
+- **Botones Guardar Cambios / Eliminar (Reactivar)**: ya no son gigantes en mï¿½vil ï¿½ se apilan (`flex-col` ? `md:flex-row`) y reducen a `py-2.5 text-base` (`md:py-3 md:text-lg`), `w-full md:w-auto`.
+- **Presentaciones** (producto existente): se elimina la descripciï¿½n explicativa; cada presentaciï¿½n se muestra como tarjeta de 2 filas (`nombre` / `unidades + acciï¿½n`). El alta de presentaciï¿½n ahora abre un **`Modal`** mediante el botï¿½n "Agregar presentaciï¿½n" en la cabecera (antes era un bloque inline siempre visible).
+- **Lotes**: los botones de acciï¿½n (`Adicionar` / `Editar` / `Eliminar`) muestran **solo el emoji en mï¿½vil** (`hidden md:inline` en el texto), liberando espacio para ver el nï¿½mero de lote cuando hay varias acciones.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend (`npx tsc --noEmit`).
 - Sin cambios de backend ni migraciones Prisma nuevas.
 
 ---
 
-## **[20 Ago 2026] Ajustes de cabecera/pie en el catálogo comercial PDF**
+## **[20 Ago 2026] Ajustes de cabecera/pie en el catï¿½logo comercial PDF**
 
-- Título único **"Catálogo Comercial"** en ambos modos; subtítulo diferenciado: *"Ficha completa de productos con descripción"* (extendido) y *"Brochure de productos y precios"* (resumido).
-- Cabecera (derecha): se re-agregó la **fecha de generación** del documento.
-- Pie (izquierda): **nombre de empresa**, **nombre** y **correo** de la persona que genera el documento (vía `usePermissions`).
-- Pie (derecha): numeración en formato **"Página X de Y"** (calculado en dos pasadas para conocer el total).
-- Espacio ligeramente mayor entre la foto del producto y su nombre (ambos catálogos).
+- Tï¿½tulo ï¿½nico **"Catï¿½logo Comercial"** en ambos modos; subtï¿½tulo diferenciado: *"Ficha completa de productos con descripciï¿½n"* (extendido) y *"Brochure de productos y precios"* (resumido).
+- Cabecera (derecha): se re-agregï¿½ la **fecha de generaciï¿½n** del documento.
+- Pie (izquierda): **nombre de empresa**, **nombre** y **correo** de la persona que genera el documento (vï¿½a `usePermissions`).
+- Pie (derecha): numeraciï¿½n en formato **"Pï¿½gina X de Y"** (calculado en dos pasadas para conocer el total).
+- Espacio ligeramente mayor entre la foto del producto y su nombre (ambos catï¿½logos).
 
-## **[19 Ago 2026] Catálogo Comercial: exportación a PDF (brochure resumido / extendido)**
+## **[19 Ago 2026] Catï¿½logo Comercial: exportaciï¿½n a PDF (brochure resumido / extendido)**
 
 ### Objetivo alcanzado
 - `/catalog/commercial` ahora es **visible para todos los roles** con `catalog:read` (antes solo `isTenantAdmin` / `catalog:write`).
-- Se agregaron dos botones de exportación PDF en la página: **"Exportar catálogo resumido"** y **"Exportar catálogo extendido"**, que generan un brochure distribuible para clientes.
+- Se agregaron dos botones de exportaciï¿½n PDF en la pï¿½gina: **"Exportar catï¿½logo resumido"** y **"Exportar catï¿½logo extendido"**, que generan un brochure distribuible para clientes.
 
 ### Frontend
 - **Nuevo archivo `frontend/src/lib/catalogPdf.tsx`** con `exportCommercialCatalogPdf(opts)`:
-  - Obtiene **todos** los productos activos (`GET /api/v1/products?includePresentations=true&take=200` con paginación por cursor).
-  - La **descripción** no viene en el listado; para el catálogo extendido se hace `GET /api/v1/products/:id` por producto (concurrencia 10) para poblarla.
-  - Precarga fotos y logo a **data URL**; las fotos se recortan a un **rectángulo con esquinas redondeadas** (`buildRoundedCanvas` usa `ctx.clip()` + `roundRectPath`), sin círculos blancos en las esquinas. El **logo NO se redondea** (se dibuja tal cual).
+  - Obtiene **todos** los productos activos (`GET /api/v1/products?includePresentations=true&take=200` con paginaciï¿½n por cursor).
+  - La **descripciï¿½n** no viene en el listado; para el catï¿½logo extendido se hace `GET /api/v1/products/:id` por producto (concurrencia 10) para poblarla.
+  - Precarga fotos y logo a **data URL**; las fotos se recortan a un **rectï¿½ngulo con esquinas redondeadas** (`buildRoundedCanvas` usa `ctx.clip()` + `roundRectPath`), sin cï¿½rculos blancos en las esquinas. El **logo NO se redondea** (se dibuja tal cual).
   - El PDF se dibuja **directamente con jsPDF** (sin html2canvas), lo que evita problemas de CORS/taint y da control total de layout y contraste.
-  - **Resumido**: 3 columnas, foto + presentaciones con su precio al lado; **Extendido**: 2 columnas, además de la descripción del producto.
-  - Estética: fondo gris claro (no página blanca), marco decorativo tipo brochure, encabezado con logo + nombre de empresa, **sin "Powered by"** en el pie.
-  - Nombre del producto **centrado** y 1pt más grande (11pt).
-  - Descripción: hasta **5 líneas**, agregando `...` si se trunca.
-  - Cada presentación muestra su nombre (izq.) y precio (der.); **se eliminó la línea "P. unitario"** repetida. Para productos sin presentaciones se muestra `Unidad` + precio base.
+  - **Resumido**: 3 columnas, foto + presentaciones con su precio al lado; **Extendido**: 2 columnas, ademï¿½s de la descripciï¿½n del producto.
+  - Estï¿½tica: fondo gris claro (no pï¿½gina blanca), marco decorativo tipo brochure, encabezado con logo + nombre de empresa, **sin "Powered by"** en el pie.
+  - Nombre del producto **centrado** y 1pt mï¿½s grande (11pt).
+  - Descripciï¿½n: hasta **5 lï¿½neas**, agregando `...` si se trunca.
+  - Cada presentaciï¿½n muestra su nombre (izq.) y precio (der.); **se eliminï¿½ la lï¿½nea "P. unitario"** repetida. Para productos sin presentaciones se muestra `Unidad` + precio base.
 - **`pages/catalog/CommercialCatalogPage.tsx`**: se agregan los dos botones (con estado de carga) que invocan `exportCommercialCatalogPdf` usando token, moneda, nombre y logo del tenant.
 - **`hooks/useNavigation.ts`**: el enlace `?? Comercial` se mueve fuera del bloque admin/write y se muestra siempre que haya `catalog:read`.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend (`npx tsc --noEmit`).
 - Sin cambios de backend ni migraciones Prisma nuevas.
-- Documentado en `ARCHITECTURE.md` (sección 2.2 lib + mapeo en 3.2 Catálogo & Productos).
+- Documentado en `ARCHITECTURE.md` (secciï¿½n 2.2 lib + mapeo en 3.2 Catï¿½logo & Productos).
 
 ---
 
 ### Objetivo alcanzado
 - Corregido doble conteo de saldo en el kardex para transferencias inter-sucursales.
-- Agregada columna "Movimiento" (código del movimiento `MSYYYY-N`) en la tabla y exportación Excel.
+- Agregada columna "Movimiento" (cï¿½digo del movimiento `MSYYYY-N`) en la tabla y exportaciï¿½n Excel.
 - Ampliado el modal de kardex de `5xl` a `6xl` para acomodar la nueva columna.
 
 ### Backend (`backend/src/adapters/http/routes/products.ts`)
 
-**Bug 1 — Balance tomado del almacén equivocado:** El cálculo de saldo acumulado usaba `toBalQty ?? fromBalQty`, siempre prefiriendo el balance del **destino** del movimiento. Para una `TRANSFER` hacia otra sucursal, al ver la **sucursal origen** el saldo se establecía al balance del destino (incorrecto), produciendo la apariencia de doble conteo. Se elevaron `fromAffects`/`toAffects` al scope del loop y se usa el balance (`fromBalQty` o `toBalQty`) de la ubicación que realmente pertenece al almacén filtrado.
+**Bug 1 ï¿½ Balance tomado del almacï¿½n equivocado:** El cï¿½lculo de saldo acumulado usaba `toBalQty ?? fromBalQty`, siempre prefiriendo el balance del **destino** del movimiento. Para una `TRANSFER` hacia otra sucursal, al ver la **sucursal origen** el saldo se establecï¿½a al balance del destino (incorrecto), produciendo la apariencia de doble conteo. Se elevaron `fromAffects`/`toAffects` al scope del loop y se usa el balance (`fromBalQty` o `toBalQty`) de la ubicaciï¿½n que realmente pertenece al almacï¿½n filtrado.
 
-**Bug 2 — OUT de `MOVEMENT_REQUEST` tratado como TRANSFER:** Los movimientos `OUT` con `referenceType: 'MOVEMENT_REQUEST'` (envíos de solicitudes) eran tratados como `TRANSFER` (afectaban origen y destino simultáneamente), sumando `+qty` tanto en el movimiento de envío como en el movimiento `IN` de recepción (`MOVEMENT_REQUEST_RECEIPT`), duplicando el stock en el destino. Se eliminó `OUT + MOVEMENT_REQUEST` de la condición `TRANSFER` en ambos branches (`warehouseLocationIds` y `locationId`), dejando que los `OUT` solo afecten el origen (el destino lo maneja el movimiento `IN` de recepción).
+**Bug 2 ï¿½ OUT de `MOVEMENT_REQUEST` tratado como TRANSFER:** Los movimientos `OUT` con `referenceType: 'MOVEMENT_REQUEST'` (envï¿½os de solicitudes) eran tratados como `TRANSFER` (afectaban origen y destino simultï¿½neamente), sumando `+qty` tanto en el movimiento de envï¿½o como en el movimiento `IN` de recepciï¿½n (`MOVEMENT_REQUEST_RECEIPT`), duplicando el stock en el destino. Se eliminï¿½ `OUT + MOVEMENT_REQUEST` de la condiciï¿½n `TRANSFER` en ambos branches (`warehouseLocationIds` y `locationId`), dejando que los `OUT` solo afecten el origen (el destino lo maneja el movimiento `IN` de recepciï¿½n).
 
-**Sin migraciones Prisma nuevas** (solo cambios en lógica de query).
+**Sin migraciones Prisma nuevas** (solo cambios en lï¿½gica de query).
 
 ### Frontend (`frontend/src/pages/stock/InventoryPage.tsx`)
 - El modal de kardex cambia `maxWidth` de `"5xl"` a `"6xl"`.
-- Nueva columna "Movimiento" en la tabla del kardex (`m.movementNumber`) y en la exportación a Excel (`'Movimiento'` field). El campo `movementNumber` ya existía en la respuesta del backend (`KardexItem`).
+- Nueva columna "Movimiento" en la tabla del kardex (`m.movementNumber`) y en la exportaciï¿½n a Excel (`'Movimiento'` field). El campo `movementNumber` ya existï¿½a en la respuesta del backend (`KardexItem`).
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en backend y frontend.
 - Docker build OK para backend y frontend.
 - No se requieren migraciones Prisma nuevas.
 
 ---
 
-## **[13 Ago 2026] Modal de recepción de transferencias con devolución parcial por ítem (igual que solicitudes)**
+## **[13 Ago 2026] Modal de recepciï¿½n de transferencias con devoluciï¿½n parcial por ï¿½tem (igual que solicitudes)**
 
 ### Objetivo alcanzado
-- El botón "Recepcionar" de la sección **"Transferencias pendientes de recepción"** en `/stock/returns` (pestaña Recepción/Devolución) ahora abre un **modal** —en lugar de recepcionar directo— que permite, por cada ítem de la transferencia:
-  - Marcar **recepción completa** (por defecto), o
-  - Indicar **cantidad a devolver** + **motivo** (obligatorio si hay devolución), igual que el modal de recepción de solicitudes.
-- El modal también admite **foto de evidencia** (upload presigned S3, `POST /api/v1/stock/returns/photo-upload`) y una **nota general**.
+- El botï¿½n "Recepcionar" de la secciï¿½n **"Transferencias pendientes de recepciï¿½n"** en `/stock/returns` (pestaï¿½a Recepciï¿½n/Devoluciï¿½n) ahora abre un **modal** ï¿½en lugar de recepcionar directoï¿½ que permite, por cada ï¿½tem de la transferencia:
+  - Marcar **recepciï¿½n completa** (por defecto), o
+  - Indicar **cantidad a devolver** + **motivo** (obligatorio si hay devoluciï¿½n), igual que el modal de recepciï¿½n de solicitudes.
+- El modal tambiï¿½n admite **foto de evidencia** (upload presigned S3, `POST /api/v1/stock/returns/photo-upload`) y una **nota general**.
 - Al confirmar, el backend (`POST /api/v1/stock/transfers/:id/receive`) marca la transferencia como `RECEIVED` y, si hubo devoluciones, crea un **TRANSFER inverso** (destino ? origen) por la cantidad devuelta, manteniendo el stock consistente. La foto y la nota se registran en el movimiento.
 
 ### Backend (`backend/src/adapters/http/routes/stock.ts`)
 - El endpoint `POST /api/v1/stock/transfers/:id/receive` ahora acepta `note`, `photoUrl` y `items: [{ movementId, returnedQuantity, returnReason }]`.
-  - `movementId` es el **id** del movimiento (UUID), no el código; el endpoint de picking ahora incluye `movementId` en cada `sentLine`.
-  - Por cada ítem con `returnedQuantity > 0` y `returnReason` válido crea un TRANSFER inverso vía `createStockMovementTx` (origen = `toLocationId` original, destino = `fromLocationId` original) con `referenceType: null` (aparece en "Movimientos Realizados" como trazabilidad) y nota `Devolución de transferencia: <motivo>`.
-  - Validaciones: la devolución no puede exceder lo enviado, el motivo es obligatorio, y la sucursal destino debe coincidir con la del usuario (ya existente).
-- `GET /api/v1/stock/completed-movements/:id/picking`: cada `sentLine` ahora incluye `movementId` (UUID) además de `movementNumber`.
+  - `movementId` es el **id** del movimiento (UUID), no el cï¿½digo; el endpoint de picking ahora incluye `movementId` en cada `sentLine`.
+  - Por cada ï¿½tem con `returnedQuantity > 0` y `returnReason` vï¿½lido crea un TRANSFER inverso vï¿½a `createStockMovementTx` (origen = `toLocationId` original, destino = `fromLocationId` original) con `referenceType: null` (aparece en "Movimientos Realizados" como trazabilidad) y nota `Devoluciï¿½n de transferencia: <motivo>`.
+  - Validaciones: la devoluciï¿½n no puede exceder lo enviado, el motivo es obligatorio, y la sucursal destino debe coincidir con la del usuario (ya existente).
+- `GET /api/v1/stock/completed-movements/:id/picking`: cada `sentLine` ahora incluye `movementId` (UUID) ademï¿½s de `movementNumber`.
 
 ### Frontend (`frontend/src/pages/stock/ReturnsPage.tsx`)
-- Se agregó el estado y la mutación `transferReceptionMutation` + `openTransferReceptionModal(m)` que carga las líneas vía el endpoint de picking y pre-carga "recepción completa" por ítem.
-- Nuevo `transferReceptionModal`: lista ítems con checkbox "Recepción completa", campos "Cantidad a devolver" y "Motivo de devolución" (cuando no es completa), input de foto (`presignReturnPhoto`/`uploadToPresignedUrl`) y nota general; botón "Confirmar recepción".
-- El botón "Recepcionar" de la tabla de transferencias pendientes ahora llama a `openTransferReceptionModal(m)` (antes recepcionaba directo).
+- Se agregï¿½ el estado y la mutaciï¿½n `transferReceptionMutation` + `openTransferReceptionModal(m)` que carga las lï¿½neas vï¿½a el endpoint de picking y pre-carga "recepciï¿½n completa" por ï¿½tem.
+- Nuevo `transferReceptionModal`: lista ï¿½tems con checkbox "Recepciï¿½n completa", campos "Cantidad a devolver" y "Motivo de devoluciï¿½n" (cuando no es completa), input de foto (`presignReturnPhoto`/`uploadToPresignedUrl`) y nota general; botï¿½n "Confirmar recepciï¿½n".
+- El botï¿½n "Recepcionar" de la tabla de transferencias pendientes ahora llama a `openTransferReceptionModal(m)` (antes recepcionaba directo).
 
-### Operación
+### Operaciï¿½n
 - `tsc` limpio en backend y frontend; `npm run build` (frontend) y build de Docker OK.
-- Verificado end-to-end con un almacén PROVEEDOR ? SALES: transferencia creada queda `PENDING`; recepción completa devuelve `{ok:true, received:1, returns:0}`; recepción con devolución parcial (3 de 10) devuelve `{ok:true, received:1, returns:1}` (TRANSFER inverso creado); re-recepcionar devuelve `409`.
+- Verificado end-to-end con un almacï¿½n PROVEEDOR ? SALES: transferencia creada queda `PENDING`; recepciï¿½n completa devuelve `{ok:true, received:1, returns:0}`; recepciï¿½n con devoluciï¿½n parcial (3 de 10) devuelve `{ok:true, received:1, returns:1}` (TRANSFER inverso creado); re-recepcionar devuelve `409`.
 
 ---
 
-## **[13 Ago 2026] Picking con código de solicitud + código de movimiento + solicitante/enviado, y corrección de recepción de transferencias en /stock/returns**
+## **[13 Ago 2026] Picking con cï¿½digo de solicitud + cï¿½digo de movimiento + solicitante/enviado, y correcciï¿½n de recepciï¿½n de transferencias en /stock/returns**
 
 ### Objetivo alcanzado
 - El documento **Picking** (PDF y modal de detalle en "Movimientos Realizados") ahora muestra siempre:
-  - **Código de solicitud** (`requestCode`, p.ej. `SOL260004`) cuando el movimiento corresponde a una atención de solicitud; `null` para transferencias/movimientos sin solicitud.
-  - **Código de movimiento** (movementCode): para un movimiento individual es su 
+  - **Cï¿½digo de solicitud** (`requestCode`, p.ej. `SOL260004`) cuando el movimiento corresponde a una atenciï¿½n de solicitud; `null` para transferencias/movimientos sin solicitud.
+  - **Cï¿½digo de movimiento** (movementCode): para un movimiento individual es su 
 umber (MS2026-N); para una transferencia masiva es el eferenceId del grupo; para FULFILL_REQUEST es el 
-umber del primer movimiento de envío (OUT) (puede ser 
-ull si la solicitud no ha sido enviada todavía).
-  - **Solicitante** (`requestedByName`): quien pidió la solicitud; `—` cuando el movimiento no deriva de una solicitud (siempre hay "quien envió", pero no siempre "quien solicitó").
-  - **Enviado por** (`sentByName`): siempre presente (usuario que creó/atendió el envío).
-  - Cada línea enviada del picking incluye ahora **`movementNumber`** (código del movimiento de esa línea), de modo que una solicitud atendida con varios movimientos queda trazada línea a línea.
-- Corrección de un bug que impedía ver las **transferencias pendientes de recepción** en la pestaña "Recepción/Devolución" de `/stock/returns`: la consulta usaba `take=200`, pero el esquema del endpoint limita `take` a 100, por lo que devolvía `400` y la sección nunca se renderizaba. Ahora usa `take=100` y además el backend acepta el filtro server-side `receiptStatus=PENDING`, garantizando que la transferencia pendiente aparezca aunque haya mucho historial.
+umber del primer movimiento de envï¿½o (OUT) (puede ser 
+ull si la solicitud no ha sido enviada todavï¿½a).
+  - **Solicitante** (`requestedByName`): quien pidiï¿½ la solicitud; `ï¿½` cuando el movimiento no deriva de una solicitud (siempre hay "quien enviï¿½", pero no siempre "quien solicitï¿½").
+  - **Enviado por** (`sentByName`): siempre presente (usuario que creï¿½/atendiï¿½ el envï¿½o).
+  - Cada lï¿½nea enviada del picking incluye ahora **`movementNumber`** (cï¿½digo del movimiento de esa lï¿½nea), de modo que una solicitud atendida con varios movimientos queda trazada lï¿½nea a lï¿½nea.
+- Correcciï¿½n de un bug que impedï¿½a ver las **transferencias pendientes de recepciï¿½n** en la pestaï¿½a "Recepciï¿½n/Devoluciï¿½n" de `/stock/returns`: la consulta usaba `take=200`, pero el esquema del endpoint limita `take` a 100, por lo que devolvï¿½a `400` y la secciï¿½n nunca se renderizaba. Ahora usa `take=100` y ademï¿½s el backend acepta el filtro server-side `receiptStatus=PENDING`, garantizando que la transferencia pendiente aparezca aunque haya mucho historial.
 
 ### Backend (`backend/src/adapters/http/routes/stock.ts`)
 - **`GET /api/v1/stock/completed-movements`**: `completedMovementsQuerySchema` agrega `receiptStatus: enum(['PENDING','RECEIVED']).optional()`; el handler filtra la lista combinada por `receiptStatus` antes de paginar.
 - **`GET /api/v1/stock/completed-movements/:id/picking`**: la respuesta `meta` ahora incluye `movementCode` y `sentByName`; `requestedByName` solo se asigna para `FULFILL_REQUEST` (antes se reusaba el creador como "solicitante" en movimientos sin solicitud). Cada `sentLine` incluye `movementNumber`.
 
 ### Frontend
-- **`lib/movementRequestDocsPdf.ts`**: `PickingPdfMeta` agrega `movementCode` y `sentByName`; `PickingPdfSentLine` agrega `movementNumber`. El PDF "PICKING" muestra en el encabezado `Solicitud`, `Movimiento`, `Solicitante` y `Enviado por`, y la tabla "ENVIADO" suma la columna "Mov" (código de movimiento por línea).
-- **`pages/stock/CompletedMovementsPage.tsx`**: `handleExportPicking` mapea los nuevos campos; el modal de detalle muestra "Código de solicitud" (cuando existe), "Solicitante" y "Enviado por" por separado, y la tabla de líneas enviadas incluye la columna "Mov".
-- **`pages/stock/ReturnsPage.tsx`**: `pendingTransfersQuery` usa `take=100&receiptStatus=PENDING` (antes `take=200`), corrigiendo la sección "Transferencias pendientes de recepción".
+- **`lib/movementRequestDocsPdf.ts`**: `PickingPdfMeta` agrega `movementCode` y `sentByName`; `PickingPdfSentLine` agrega `movementNumber`. El PDF "PICKING" muestra en el encabezado `Solicitud`, `Movimiento`, `Solicitante` y `Enviado por`, y la tabla "ENVIADO" suma la columna "Mov" (cï¿½digo de movimiento por lï¿½nea).
+- **`pages/stock/CompletedMovementsPage.tsx`**: `handleExportPicking` mapea los nuevos campos; el modal de detalle muestra "Cï¿½digo de solicitud" (cuando existe), "Solicitante" y "Enviado por" por separado, y la tabla de lï¿½neas enviadas incluye la columna "Mov".
+- **`pages/stock/ReturnsPage.tsx`**: `pendingTransfersQuery` usa `take=100&receiptStatus=PENDING` (antes `take=200`), corrigiendo la secciï¿½n "Transferencias pendientes de recepciï¿½n".
 
-### Operación
+### Operaciï¿½n
 - `tsc` limpio en backend y frontend.
-- Verificado con `admin@demo.local`: el picking de una `FULFILL_REQUEST` devuelve `requestCode=SOL260004`, `requestedByName`/`sentByName` correctos y `movementNumber` por línea; el picking de un `TRANSFER` devuelve `movementCode=MS2026-14`, `requestedByName=null` y `sentByName` poblado. El filtro `receiptStatus=PENDING` responde `200`.
+- Verificado con `admin@demo.local`: el picking de una `FULFILL_REQUEST` devuelve `requestCode=SOL260004`, `requestedByName`/`sentByName` correctos y `movementNumber` por lï¿½nea; el picking de un `TRANSFER` devuelve `movementCode=MS2026-14`, `requestedByName=null` y `sentByName` poblado. El filtro `receiptStatus=PENDING` responde `200`.
 - No se requieren migraciones Prisma nuevas.
 
 ---
 
-## **[11 Ago 2026] Trazabilidad: lote en envíos, firmas con nombre, atención en líneas separadas + ruta Warehouse:Location en atendidas**
+## **[11 Ago 2026] Trazabilidad: lote en envï¿½os, firmas con nombre, atenciï¿½n en lï¿½neas separadas + ruta Warehouse:Location en atendidas**
 
 ### Objetivo alcanzado
-- En `/stock/movement-requests-traceability` (modal "Detalle de solicitud" y PDF "Exportar PDF") ahora se muestra el **lote** enviado en cada envío (solo aplica a solicitudes ya atendidas/recepcionadas que tienen `batch` en el movimiento `OUT`).
-- El cuadro de **firmas** del PDF ahora incluye directamente el **nombre de quien solicitó** (`requestedByName`) y el **nombre de quien atendió** (`fulfilledByName`), además de la línea de fecha.
-- En el PDF, **"Atendida:"** y **"Recepción/confirmación:"** se imprimen en **líneas separadas** (antes compartían la misma línea).
-- La **ruta** en formato `Warehouse:Location` ahora se aplica también a solicitudes ya enviadas/recepcionadas usando el `fromLocation` real del primer envío (`fromWarehouse:fromLocation ? toWarehouse:toLocation`); para solicitudes solo creadas el destino puede mostrar solo el warehouse o `warehouse:location`.
+- En `/stock/movement-requests-traceability` (modal "Detalle de solicitud" y PDF "Exportar PDF") ahora se muestra el **lote** enviado en cada envï¿½o (solo aplica a solicitudes ya atendidas/recepcionadas que tienen `batch` en el movimiento `OUT`).
+- El cuadro de **firmas** del PDF ahora incluye directamente el **nombre de quien solicitï¿½** (`requestedByName`) y el **nombre de quien atendiï¿½** (`fulfilledByName`), ademï¿½s de la lï¿½nea de fecha.
+- En el PDF, **"Atendida:"** y **"Recepciï¿½n/confirmaciï¿½n:"** se imprimen en **lï¿½neas separadas** (antes compartï¿½an la misma lï¿½nea).
+- La **ruta** en formato `Warehouse:Location` ahora se aplica tambiï¿½n a solicitudes ya enviadas/recepcionadas usando el `fromLocation` real del primer envï¿½o (`fromWarehouse:fromLocation ? toWarehouse:toLocation`); para solicitudes solo creadas el destino puede mostrar solo el warehouse o `warehouse:location`.
 
 ### Frontend
 - **`MovementRequestsTraceabilityPage.tsx`**:
   - `TraceMovement` ahora incluye `batchNumber`, `fromWarehouseCode` y `fromLocationCode` (mapeados desde `batch.batchNumber` y `fromLocation` del movimiento `OUT`).
-  - Helper `buildRoute()` centraliza el formato: origen `warehouse:location` cuando hay envíos (origen real), destino siempre `warehouse:location`; para creadas sin envío usa `warehouse` (o `warehouse:location`) en destino.
-  - La sección "Envíos" del modal ahora muestra **Lote** y la ruta `fromWarehouse:fromLocation ? toWarehouse:toLocation` por envío.
-  - `handleExportPdf` usa `buildRoute()` y pasa `batchNumber` por envío.
+  - Helper `buildRoute()` centraliza el formato: origen `warehouse:location` cuando hay envï¿½os (origen real), destino siempre `warehouse:location`; para creadas sin envï¿½o usa `warehouse` (o `warehouse:location`) en destino.
+  - La secciï¿½n "Envï¿½os" del modal ahora muestra **Lote** y la ruta `fromWarehouse:fromLocation ? toWarehouse:toLocation` por envï¿½o.
+  - `handleExportPdf` usa `buildRoute()` y pasa `batchNumber` por envï¿½o.
 - **`traceabilityPdf.ts`**:
-  - `TraceabilityPdfShipment` incluye `batchNumber`; la tabla "Envíos" agrega columna **Lote**.
-  - "Atendida:" y "Recepción/confirmación:" en líneas separadas.
-  - Firmas: "Solicita / Recibe" con `Nombre: <requestedByName>` y "Atiende / Envía" con `Nombre: <fulfilledByName>`.
+  - `TraceabilityPdfShipment` incluye `batchNumber`; la tabla "Envï¿½os" agrega columna **Lote**.
+  - "Atendida:" y "Recepciï¿½n/confirmaciï¿½n:" en lï¿½neas separadas.
+  - Firmas: "Solicita / Recibe" con `Nombre: <requestedByName>` y "Atiende / Envï¿½a" con `Nombre: <fulfilledByName>`.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend.
 - No se requieren migraciones Prisma nuevas.
 
-## **[11 Ago 2026] /stock/movements — destino en formato Warehouse:Location (vista y modal)**
+## **[11 Ago 2026] /stock/movements ï¿½ destino en formato Warehouse:Location (vista y modal)**
 
 - En `/stock/movements`, la lista de solicitudes (columna "Destino") y el modal "Detalle de solicitud" ahora muestran el destino en formato `Warehouse:Location` (`codigoSucursal:codigoUbicacion`, sin prefijo `SUC-`), consistente con `/stock/completed-movements`, `/stock/returns` y la trazabilidad.
-- Para solicitudes antiguas que no incluyen `toLocation`, el destino queda como `warehouse` (o `warehouse:—`) sin romper la vista; el formato completo se aplica cuando la ubicación destino existe.
+- Para solicitudes antiguas que no incluyen `toLocation`, el destino queda como `warehouse` (o `warehouse:ï¿½`) sin romper la vista; el formato completo se aplica cuando la ubicaciï¿½n destino existe.
 
 ### Frontend
 - **`MovementsPage.tsx`**:
-  - `MovementRequest` ahora tipa `toLocation` (ya venía en el spread de la API).
+  - `MovementRequest` ahora tipa `toLocation` (ya venï¿½a en el spread de la API).
   - Helpers `cleanCode()` (quita `SUC-`), `locLabel()` y `destLabel(r)` producen `warehouse:location`.
   - Columna "Destino" de la tabla y campo "Destino" del modal usan `destLabel(r)`.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend.
 
-## **[12 Ago 2026] /stock/returns — destino en formato Warehouse:Location (ORG ? DEST) en Recepciones**
+## **[12 Ago 2026] /stock/returns ï¿½ destino en formato Warehouse:Location (ORG ? DEST) en Recepciones**
 
-- En la pestaña "Recepciones" de `/stock/returns`, la columna "ORG ? DEST" (tabla) y el bloque "ORG ? DEST" del modal "Ver" ahora muestran el **destino** en formato `Warehouse:Location` (`codigoSucursal:codigoUbicacion`, sin prefijo `SUC-`), igual que el origen. Antes el destino solo mostraba el warehouse porque para algunas solicitudes `toLocation.code` venía nulo en la solicitud, aunque el envío (movimiento OUT) sí apuntaba a una ubicación destino concreta.
-- El destino se resuelve con `destLocCodeOf(r)` / `destWarehouseCodeOf(r)`: usa `toLocation` de la solicitud si existe, si no la `toLocation` del primer movimiento OUT del envío.
+- En la pestaï¿½a "Recepciones" de `/stock/returns`, la columna "ORG ? DEST" (tabla) y el bloque "ORG ? DEST" del modal "Ver" ahora muestran el **destino** en formato `Warehouse:Location` (`codigoSucursal:codigoUbicacion`, sin prefijo `SUC-`), igual que el origen. Antes el destino solo mostraba el warehouse porque para algunas solicitudes `toLocation.code` venï¿½a nulo en la solicitud, aunque el envï¿½o (movimiento OUT) sï¿½ apuntaba a una ubicaciï¿½n destino concreta.
+- El destino se resuelve con `destLocCodeOf(r)` / `destWarehouseCodeOf(r)`: usa `toLocation` de la solicitud si existe, si no la `toLocation` del primer movimiento OUT del envï¿½o.
 
 ### Backend
-- **`stock.ts` (`GET /api/v1/stock/movement-requests`)**: la consulta de movimientos ahora también recolecta `toLocationId` y construye `toLocationMap`; cada movimiento OUT expone `toLocationId` y `toLocation` (`{id, code, warehouse}`). Sin cambios de contrato para campos ya existentes.
+- **`stock.ts` (`GET /api/v1/stock/movement-requests`)**: la consulta de movimientos ahora tambiï¿½n recolecta `toLocationId` y construye `toLocationMap`; cada movimiento OUT expone `toLocationId` y `toLocation` (`{id, code, warehouse}`). Sin cambios de contrato para campos ya existentes.
 
 ### Frontend
 - **`ReturnsPage.tsx`**: helpers `firstOutMovement(r)`, `destLocCodeOf(r)`, `destWarehouseCodeOf(r)`; la columna "ORG ? DEST" y el modal usan `whLocLabel` para ambos extremos.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend y backend.
 
 ## **[12 Ago 2026] Nuevo rol BRANCH_PROVIDER + visibilidad total de transferencias para sucursales proveedor**
 
-- Se creó el rol de sistema **`BRANCH_PROVIDER`** ("Administrador de Sucursal Proveedor") para usuarios de almacenes tipo `PROVIDER`, cuya labor es crear/ajustar lotes y atender solicitudes de transferencia de cualquier sucursal de venta.
+- Se creï¿½ el rol de sistema **`BRANCH_PROVIDER`** ("Administrador de Sucursal Proveedor") para usuarios de almacenes tipo `PROVIDER`, cuya labor es crear/ajustar lotes y atender solicitudes de transferencia de cualquier sucursal de venta.
 - Permisos del rol: `scope:branch`, `catalog:read`, `catalog:write`, `stock:read`, `stock:manage`, `stock:move`, `stock:deliver`, `report:stock:read`.
-- Backend: `branchCityOf()` en `stock.ts` y `reports.ts` ahora devuelve `null` (sin filtro de ciudad) cuando el almacén del usuario es de tipo `PROVIDER`. Esto permite que `/api/v1/stock/movement-requests`, `/stock/returns` y `/reports/stock/balances-expanded` (inventario) devuelvan TODOS los datos (lectura de sucursales tipo venta), sin restricción de ciudad. Los almacenes tipo `SALES` siguen restringidos a su ciudad.
-- Corrección crítica: `request.auth.warehouseType` no se cargaba (el `user.include` en `server.ts` solo traía `city` de `warehouse`); ahora se selecciona `type` y se propaga a `AuthContext`/`request.auth`. Sin esto, la relajación de PROVIDER nunca se activaba.
-- La edición de stock sigue restringida por backend: `POST /api/v1/stock/movements` rechaza (`403`) ADJUSTMENT/IN hacia almacenes `SALES`, por lo que el proveedor solo edita su propio almacén.
+- Backend: `branchCityOf()` en `stock.ts` y `reports.ts` ahora devuelve `null` (sin filtro de ciudad) cuando el almacï¿½n del usuario es de tipo `PROVIDER`. Esto permite que `/api/v1/stock/movement-requests`, `/stock/returns` y `/reports/stock/balances-expanded` (inventario) devuelvan TODOS los datos (lectura de sucursales tipo venta), sin restricciï¿½n de ciudad. Los almacenes tipo `SALES` siguen restringidos a su ciudad.
+- Correcciï¿½n crï¿½tica: `request.auth.warehouseType` no se cargaba (el `user.include` en `server.ts` solo traï¿½a `city` de `warehouse`); ahora se selecciona `type` y se propaga a `AuthContext`/`request.auth`. Sin esto, la relajaciï¿½n de PROVIDER nunca se activaba.
+- La ediciï¿½n de stock sigue restringida por backend: `POST /api/v1/stock/movements` rechaza (`403`) ADJUSTMENT/IN hacia almacenes `SALES`, por lo que el proveedor solo edita su propio almacï¿½n.
 
 ### Frontend
 - `usePermissions.ts`: expone `isBranchProvider` y `warehouseType`.
-- `useNavigation.ts`: el grupo "Catálogo ? Productos" aparece con `catalog:write`; se excluye al proveedor de "Laboratorio".
+- `useNavigation.ts`: el grupo "Catï¿½logo ? Productos" aparece con `catalog:write`; se excluye al proveedor de "Laboratorio".
 - `BulkFulfillRequestsPageSimple.tsx`: si `isBranchProvider`, lista TODAS las solicitudes de movimiento (sin filtro por ciudad de destino).
-- `InventoryPage.tsx`: banner "Modo sucursal" y acciones (cambio de estado, editor de ubicación inline) deshabilitadas para almacenes que no son el propio del usuario (solo lectura en los demás).
+- `InventoryPage.tsx`: banner "Modo sucursal" y acciones (cambio de estado, editor de ubicaciï¿½n inline) deshabilitadas para almacenes que no son el propio del usuario (solo lectura en los demï¿½s).
 
-### Operación
-- `ensureSystemRoles` siembra el rol en todos los tenants al arrancar. Los usuarios proveedor existentes deben asignárselo manualmente (rol de sistema).
+### Operaciï¿½n
+- `ensureSystemRoles` siembra el rol en todos los tenants al arrancar. Los usuarios proveedor existentes deben asignï¿½rselo manualmente (rol de sistema).
 - TypeScript check OK en frontend y backend.
 
-## **[12 Ago 2026] Autonomía de sucursales en reportes de stock**
+## **[12 Ago 2026] Autonomï¿½a de sucursales en reportes de stock**
 
-- Por criterio de autonomía, los usuarios con `scope:branch` (BRANCH_ADMIN y BRANCH_PROVIDER) solo pueden ver reportes de **su propia sucursal**; los administradores sin scope de sucursal (Tenant Admin / roles globales) mantienen el selector "Sucursal" para elegir un almacén concreto o "Todas las sucursales".
-- Antes, los usuarios de sucursal tipo `SALES` se filtraban por ciudad (`branchCityOf`) y los `PROVIDER` veían inventario de todas las ciudades. Ahora el filtro se basa en el `warehouseId` propio del usuario autenticado para todos los tipos de sucursal.
+- Por criterio de autonomï¿½a, los usuarios con `scope:branch` (BRANCH_ADMIN y BRANCH_PROVIDER) solo pueden ver reportes de **su propia sucursal**; los administradores sin scope de sucursal (Tenant Admin / roles globales) mantienen el selector "Sucursal" para elegir un almacï¿½n concreto o "Todas las sucursales".
+- Antes, los usuarios de sucursal tipo `SALES` se filtraban por ciudad (`branchCityOf`) y los `PROVIDER` veï¿½an inventario de todas las ciudades. Ahora el filtro se basa en el `warehouseId` propio del usuario autenticado para todos los tipos de sucursal.
 
 ### Backend (`backend/src/adapters/http/routes/reports.ts`)
-- Nuevos helpers `branchOwnWarehouseIdOf(request)` y `resolveBranchWarehouseId(request, requestedWarehouseId)`: para usuarios con `scope:branch` (no Tenant Admin) fuerzan el `warehouseId` efectivo a su almacén propio (rechazan con `409` si no tiene sucursal seleccionada). Para admins devuelven el `warehouseId` recibido (o `null` = todas).
-- Aplicado a: `balances-expanded`, `existencias`, `low-stock`, `expiry-alerts`, `rotation`, `transfers-between-warehouses`, `returns/summary`, `returns/by-warehouse` y `movements-expanded`. Los reportes de ciudad (`movement-requests/by-city`) y de actividad por tipo (`provider-activity`, `sales-branch-activity`) mantienen su lógica por tipo de almacén.
-- `WarehouseType.PROVIDER` ya no implica "ver todas las sucursales" en reportes de stock; la visibilidad total de transferencias (movement-requests) se mantiene solo a nivel operativo de atención.
+- Nuevos helpers `branchOwnWarehouseIdOf(request)` y `resolveBranchWarehouseId(request, requestedWarehouseId)`: para usuarios con `scope:branch` (no Tenant Admin) fuerzan el `warehouseId` efectivo a su almacï¿½n propio (rechazan con `409` si no tiene sucursal seleccionada). Para admins devuelven el `warehouseId` recibido (o `null` = todas).
+- Aplicado a: `balances-expanded`, `existencias`, `low-stock`, `expiry-alerts`, `rotation`, `transfers-between-warehouses`, `returns/summary`, `returns/by-warehouse` y `movements-expanded`. Los reportes de ciudad (`movement-requests/by-city`) y de actividad por tipo (`provider-activity`, `sales-branch-activity`) mantienen su lï¿½gica por tipo de almacï¿½n.
+- `WarehouseType.PROVIDER` ya no implica "ver todas las sucursales" en reportes de stock; la visibilidad total de transferencias (movement-requests) se mantiene solo a nivel operativo de atenciï¿½n.
 
 ### Frontend (`frontend/src/pages/reports/StockReportsPage.tsx`)
-- Se agrega `usePermissions`; `isBranchScoped` oculta el `Select` "Sucursal" y muestra un indicador de solo lectura ("Mi sucursal"). `effectiveWarehouseId` fija el almacén propio en todas las queries (`existencias`, `balancesExpanded`, ubicaciones) y habilita el selector de Sub almacén.
+- Se agrega `usePermissions`; `isBranchScoped` oculta el `Select` "Sucursal" y muestra un indicador de solo lectura ("Mi sucursal"). `effectiveWarehouseId` fija el almacï¿½n propio en todas las queries (`existencias`, `balancesExpanded`, ubicaciones) y habilita el selector de Sub almacï¿½n.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend y backend.
 
 ---
 
 ## **[12 Ago 2026] Inventario "Por Sucursal": mismo modo solo-lectura que "Por Producto"**
 
-- En `/stock/inventory`, la vista **"Por Sucursal"** ahora aplica las mismas reglas de solo-lectura que la vista "Por Producto" para usuarios con scope de sucursal (`scope:branch`): la edición solo está habilitada en el almacén propio del usuario; los demás almacenes quedan en solo lectura (backend ya lo refuerza).
-- Antes, la columna "Ubicación" pasaba `InlineLocationEditor` sin `disabled` en la vista por sucursal, y la columna "Acción" solo mostraba "Ver flujo" (sin botón "Estado"), por lo que el editor de ubicación permitía mover stock de cualquier almacén y el cambio de estado de lote estaba ausente en esta vista.
+- En `/stock/inventory`, la vista **"Por Sucursal"** ahora aplica las mismas reglas de solo-lectura que la vista "Por Producto" para usuarios con scope de sucursal (`scope:branch`): la ediciï¿½n solo estï¿½ habilitada en el almacï¿½n propio del usuario; los demï¿½s almacenes quedan en solo lectura (backend ya lo refuerza).
+- Antes, la columna "Ubicaciï¿½n" pasaba `InlineLocationEditor` sin `disabled` en la vista por sucursal, y la columna "Acciï¿½n" solo mostraba "Ver flujo" (sin botï¿½n "Estado"), por lo que el editor de ubicaciï¿½n permitï¿½a mover stock de cualquier almacï¿½n y el cambio de estado de lote estaba ausente en esta vista.
 
 ### Frontend (`frontend/src/pages/stock/InventoryPage.tsx`)
 - `warehouseColumns` ("Por Sucursal"):
-  - Columna "?? Ubicación": `InlineLocationEditor` ahora recibe `disabled={!canEditWarehouse(b.warehouseId)}`.
-  - Columna "?? Acción": ahora es condicional (`canSeeBatchFlow || canChangeBatchStatus`) e incluye el botón "Estado" con `disabled={!canEditWarehouse(b.warehouseId)}` y tooltip "Solo lectura: no es tu almacén", idéntico a la vista "Por Producto".
-- El banner "Modo sucursal" (líneas superiores) ya advertía esta restricción; ahora la UI la respeta en ambas vistas.
+  - Columna "?? Ubicaciï¿½n": `InlineLocationEditor` ahora recibe `disabled={!canEditWarehouse(b.warehouseId)}`.
+  - Columna "?? Acciï¿½n": ahora es condicional (`canSeeBatchFlow || canChangeBatchStatus`) e incluye el botï¿½n "Estado" con `disabled={!canEditWarehouse(b.warehouseId)}` y tooltip "Solo lectura: no es tu almacï¿½n", idï¿½ntico a la vista "Por Producto".
+- El banner "Modo sucursal" (lï¿½neas superiores) ya advertï¿½a esta restricciï¿½n; ahora la UI la respeta en ambas vistas.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend.
 
 ---
 
-## **[12 Ago 2026] Ajustes BRANCH_PROVIDER: edición solo del creador, atención por almacén destino, recepciones propias**
+## **[12 Ago 2026] Ajustes BRANCH_PROVIDER: ediciï¿½n solo del creador, atenciï¿½n por almacï¿½n destino, recepciones propias**
 
-- **/stock/movements**: el botón "Editar"/"Cancelar" de una solicitud OPEN ahora solo es visible para quien la creó (`requestedBy === usuario`) o Tenant Admin; antes aparecía para cualquiera.
-- **/stock/fulfill-requests**: para `BRANCH_PROVIDER` el Almacén Origen se auto-selecciona (su warehouse) y se deshabilita; la "Ubicación origen" ya no se elige arriba. Al elegir Almacén Destino, la lista de solicitudes se filtra por `warehouseId === destino`. El modal de atención carga los lotes de **todo el almacén origen** (todas sus ubicaciones) y cada lote seleccionado conserva su `fromLocationId`.
-- **Backend `bulk-fulfill`**: `fromLocationId` ahora es opcional a nivel global y se acepta **por ítem** (`items[].fromLocationId`), cayendo al global si no se indica. El stock se valida y el OUT se crea por la ubicación de cada lote.
-- **/stock/returns**: se revierte la visibilidad total para PROVIDER; ahora las devoluciones y el contador "Recepción/Devolución" (menú rápido) se filtran por el `warehouseId` propio del usuario de sucursal (no por ciudad), mostrando solo lo enviado a su almacén.
+- **/stock/movements**: el botï¿½n "Editar"/"Cancelar" de una solicitud OPEN ahora solo es visible para quien la creï¿½ (`requestedBy === usuario`) o Tenant Admin; antes aparecï¿½a para cualquiera.
+- **/stock/fulfill-requests**: para `BRANCH_PROVIDER` el Almacï¿½n Origen se auto-selecciona (su warehouse) y se deshabilita; la "Ubicaciï¿½n origen" ya no se elige arriba. Al elegir Almacï¿½n Destino, la lista de solicitudes se filtra por `warehouseId === destino`. El modal de atenciï¿½n carga los lotes de **todo el almacï¿½n origen** (todas sus ubicaciones) y cada lote seleccionado conserva su `fromLocationId`.
+- **Backend `bulk-fulfill`**: `fromLocationId` ahora es opcional a nivel global y se acepta **por ï¿½tem** (`items[].fromLocationId`), cayendo al global si no se indica. El stock se valida y el OUT se crea por la ubicaciï¿½n de cada lote.
+- **/stock/returns**: se revierte la visibilidad total para PROVIDER; ahora las devoluciones y el contador "Recepciï¿½n/Devoluciï¿½n" (menï¿½ rï¿½pido) se filtran por el `warehouseId` propio del usuario de sucursal (no por ciudad), mostrando solo lo enviado a su almacï¿½n.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend y backend.
 
 ---
 
-## **[11 Ago 2026] Recepción/Devolución unificada + formato Warehouse:Location en /stock/returns**
+## **[11 Ago 2026] Recepciï¿½n/Devoluciï¿½n unificada + formato Warehouse:Location en /stock/returns**
 
 ### Objetivo alcanzado
-- Flujo unificado de recepción y devolución parcial en `/stock/returns`: un solo botón "Recepción/Devolución" que abre un modal con recepción completa por ítem, devolución parcial con motivo, upload de foto y nota general.
-- Consistencia de formato: la columna "ORG ? DEST" en la tabla de recepciones y el header del modal "Ver" ahora usan el formato `Warehouse:location` (código de sucursal sin prefijo `SUC-` + código de ubicación), igual que `/stock/completed-movements`.
+- Flujo unificado de recepciï¿½n y devoluciï¿½n parcial en `/stock/returns`: un solo botï¿½n "Recepciï¿½n/Devoluciï¿½n" que abre un modal con recepciï¿½n completa por ï¿½tem, devoluciï¿½n parcial con motivo, upload de foto y nota general.
+- Consistencia de formato: la columna "ORG ? DEST" en la tabla de recepciones y el header del modal "Ver" ahora usan el formato `Warehouse:location` (cï¿½digo de sucursal sin prefijo `SUC-` + cï¿½digo de ubicaciï¿½n), igual que `/stock/completed-movements`.
 
 ### Backend
-- **Nuevo endpoint**: `POST /api/v1/stock/movement-requests/:id/reception` (`backend/src/adapters/http/routes/stock.ts:3734`) que crea movimientos `IN` con `referenceType: "MOVEMENT_REQUEST_RECEIPT"` (recepción) y/o `"MOVEMENT_REQUEST_RETURN"` (devolución) por ítem, valida `receivedQuantity + returnedQuantity = pending`, requiere `returnReason` cuando hay devolución, cierra la solicitud si quedan 0 pendientes, y emite eventos socket.
+- **Nuevo endpoint**: `POST /api/v1/stock/movement-requests/:id/reception` (`backend/src/adapters/http/routes/stock.ts:3734`) que crea movimientos `IN` con `referenceType: "MOVEMENT_REQUEST_RECEIPT"` (recepciï¿½n) y/o `"MOVEMENT_REQUEST_RETURN"` (devoluciï¿½n) por ï¿½tem, valida `receivedQuantity + returnedQuantity = pending`, requiere `returnReason` cuando hay devoluciï¿½n, cierra la solicitud si quedan 0 pendientes, y emite eventos socket.
 - Schemas: `movementRequestReceptionParamsSchema`, `movementRequestReceptionBodySchema`, `confirmReceptionUnifiedResponseSchema`.
 
 ### Frontend
-- **`ReturnsPage.tsx`**: reescritura completa — eliminados botones "Nueva devolución", crear modal y modal de devolución antiguos. Único botón "Recepción/Devolución" ? modal unificado con tabla de ítems enviados (lote, producto, presentación, cant. enviada, cant. solicitada, pendiente), checkbox "Recepción completa" por ítem (default checked), cuando se desmarca muestra "Cant. a devolver" + "Motivo" con resumen "Recibirán/Devolverán", upload de foto (presigned S3 via `POST /api/v1/stock/returns/photo-upload`) y nota general.
+- **`ReturnsPage.tsx`**: reescritura completa ï¿½ eliminados botones "Nueva devoluciï¿½n", crear modal y modal de devoluciï¿½n antiguos. ï¿½nico botï¿½n "Recepciï¿½n/Devoluciï¿½n" ? modal unificado con tabla de ï¿½tems enviados (lote, producto, presentaciï¿½n, cant. enviada, cant. solicitada, pendiente), checkbox "Recepciï¿½n completa" por ï¿½tem (default checked), cuando se desmarca muestra "Cant. a devolver" + "Motivo" con resumen "Recibirï¿½n/Devolverï¿½n", upload de foto (presigned S3 via `POST /api/v1/stock/returns/photo-upload`) y nota general.
 - Helpers `cleanCode()`, `locLabel()`, `whLocLabel()` agregados mirror a `CompletedMovementsPage`.
 - La columna "ORG ? DEST" en la tabla de recepciones y el header del modal "Ver" usan `whLocLabel(warehouseCode, locationCode)` ? `WAREHOUSE:LOCATION` format (quitando `SUC-`).
-- El buscador client-side incluye ahora códigos de ubicación (`fromLocation?.code`).
+- El buscador client-side incluye ahora cï¿½digos de ubicaciï¿½n (`fromLocation?.code`).
 - Types: `ReceptionItemState`, `ReceptionItemInput`, `ReceptionInput` agregados; funciones API `confirmReceptionUnified()` y `presignReturnPhoto()`.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend y backend.
 - No se requieren migraciones Prisma nuevas.
 
 ---
 
-## **[11 Ago 2026] Trazabilidad de solicitudes: formato Warehouse:Location + timeline de atención/recepción + exportar PDF**
+## **[11 Ago 2026] Trazabilidad de solicitudes: formato Warehouse:Location + timeline de atenciï¿½n/recepciï¿½n + exportar PDF**
 
 ### Objetivo alcanzado
-- `/stock/movement-requests-traceability` ahora muestra origen/destino en formato `Warehouse:location` (código sin prefijo `SUC-` + ubicación), consistente con `/stock/completed-movements` y `/stock/returns`.
-- El timeline y el detalle de envíos muestran fecha de atención (fulfillment) o atención parcial (fecha del primer envío), y registran quién y cuándo se recepcionó, incluyendo nota y preview de foto.
-- Nuevo botón "Exportar PDF" en el modal de detalle, que genera una nota de recepción con logo, código de solicitud como marca de agua, y campos para firmar por quien solicita/envía y quien recibe/atiende.
+- `/stock/movement-requests-traceability` ahora muestra origen/destino en formato `Warehouse:location` (cï¿½digo sin prefijo `SUC-` + ubicaciï¿½n), consistente con `/stock/completed-movements` y `/stock/returns`.
+- El timeline y el detalle de envï¿½os muestran fecha de atenciï¿½n (fulfillment) o atenciï¿½n parcial (fecha del primer envï¿½o), y registran quiï¿½n y cuï¿½ndo se recepcionï¿½, incluyendo nota y preview de foto.
+- Nuevo botï¿½n "Exportar PDF" en el modal de detalle, que genera una nota de recepciï¿½n con logo, cï¿½digo de solicitud como marca de agua, y campos para firmar por quien solicita/envï¿½a y quien recibe/atiende.
 
 ### Backend (`backend/src/adapters/http/routes/stock.ts`)
 - **Endpoint `GET /api/v1/stock/movement-requests`**: extendido para incluir `receptions` en cada movimiento (`OUT`). Cada entrada `reception` contiene: `type` (RECEIPT o RETURN), `quantity`, `note` (incluye URL de foto como `Foto: <url>`), `createdBy`, `createdByName`, `createdAt`.
-- La consulta de movimientos `IN` (`MOVEMENT_REQUEST_RECEIPT` / `MOVEMENT_REQUEST_RETURN`) ahora selecciona `note`, `createdBy`, `createdAt` además de `referenceId`, `referenceType`, `quantity`.
-- Los usuarios de recepción se resuelven a `createdByName` using el `userMap` existente.
+- La consulta de movimientos `IN` (`MOVEMENT_REQUEST_RECEIPT` / `MOVEMENT_REQUEST_RETURN`) ahora selecciona `note`, `createdBy`, `createdAt` ademï¿½s de `referenceId`, `referenceType`, `quantity`.
+- Los usuarios de recepciï¿½n se resuelven a `createdByName` using el `userMap` existente.
 
 ### Frontend
 - **`MovementRequestsTraceabilityPage.tsx`**:
-  - Reemplazados helpers `abbreviateCity()` por `cleanCode()`, `locLabel()`, `whLocLabel()` importados de la misma lógica que `ReturnsPage.tsx` y `CompletedMovementsPage.tsx`.
+  - Reemplazados helpers `abbreviateCity()` por `cleanCode()`, `locLabel()`, `whLocLabel()` importados de la misma lï¿½gica que `ReturnsPage.tsx` y `CompletedMovementsPage.tsx`.
   - La columna "Ruta" en la tabla y el header del modal "Detalle de solicitud" usan formato `Warehouse:Location` (ej: `ALM:BIN-01 ? SCZ:BIN-02`).
-  - Timeline actualizado: 1) Creada, 2) Atendida (usa `fulfilledAt` o fecha del primer envío si es parcial), 3) Envíos, 4) Recepción (quién, cuándo, nota, foto), 5) Estado actual.
-  - La sección "Envíos" muestra detalle de recepción por envío: quién recibió, cuándo, cantidades recibidas/devueltas, nota con preview de foto si existe.
-  - Filtro de búsqueda incluye ahora códigos de origen/destino y la ruta formateada.
-  - Nuevo botón "Exportar PDF" en el modal de detalle.
-- **`Modal.tsx`**: agregado prop `actions?: ReactNode` para renderizar botones de acción en el header del modal.
-- **`movementRequestDocsPdf.ts`**: función `exportMovementRequestTraceabilityToPdf()` — nota de trazabilidad con marca de agua (código de solicitud únicamente), logo del tenant, tres secciones tabulares (Solicitud / Atención / Recepción), preview de foto de recepción, y firmas sin caja para "Solicitante / Recibe" y "Atendido por / Envía".
+  - Timeline actualizado: 1) Creada, 2) Atendida (usa `fulfilledAt` o fecha del primer envï¿½o si es parcial), 3) Envï¿½os, 4) Recepciï¿½n (quiï¿½n, cuï¿½ndo, nota, foto), 5) Estado actual.
+  - La secciï¿½n "Envï¿½os" muestra detalle de recepciï¿½n por envï¿½o: quiï¿½n recibiï¿½, cuï¿½ndo, cantidades recibidas/devueltas, nota con preview de foto si existe.
+  - Filtro de bï¿½squeda incluye ahora cï¿½digos de origen/destino y la ruta formateada.
+  - Nuevo botï¿½n "Exportar PDF" en el modal de detalle.
+- **`Modal.tsx`**: agregado prop `actions?: ReactNode` para renderizar botones de acciï¿½n en el header del modal.
+- **`movementRequestDocsPdf.ts`**: funciï¿½n `exportMovementRequestTraceabilityToPdf()` ï¿½ nota de trazabilidad con marca de agua (cï¿½digo de solicitud ï¿½nicamente), logo del tenant, tres secciones tabulares (Solicitud / Atenciï¿½n / Recepciï¿½n), preview de foto de recepciï¿½n, y firmas sin caja para "Solicitante / Recibe" y "Atendido por / Envï¿½a".
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend y backend.
 - Vite build OK.
 - No se requieren migraciones Prisma nuevas.
 
 ---
 
-## **[10 Ago 2026] Cotizaciones: carga automática de precio de producto al editar/agregar líneas**
+## **[10 Ago 2026] Cotizaciones: carga automï¿½tica de precio de producto al editar/agregar lï¿½neas**
 
 ### Objetivo alcanzado
-- Al editar una cotización o agregar una nueva fila de producto, el precio unitario ahora se carga automáticamente desde el producto (`price`) y se recalcula al cambiar de presentación (considerando `priceOverride` de la presentación).
+- Al editar una cotizaciï¿½n o agregar una nueva fila de producto, el precio unitario ahora se carga automï¿½ticamente desde el producto (`price`) y se recalcula al cambiar de presentaciï¿½n (considerando `priceOverride` de la presentaciï¿½n).
 
 ### Frontend (`frontend/src/pages/sales/QuoteDetailPage.tsx`)
-- **Bug**: Al seleccionar un producto o agregar una fila nueva, `unitPriceBase` se inicializaba a `0`, no tomando el `price` del producto ni el `priceOverride` de la presentación por defecto. Al cambiar de presentación, el precio tampoco se recalculaba.
+- **Bug**: Al seleccionar un producto o agregar una fila nueva, `unitPriceBase` se inicializaba a `0`, no tomando el `price` del producto ni el `priceOverride` de la presentaciï¿½n por defecto. Al cambiar de presentaciï¿½n, el precio tampoco se recalculaba.
 - **Fix**:
-  - Nueva función `resolveUnitPriceBaseForPresentation`: si la presentación tiene `priceOverride`, devuelve `priceOverride / unitsPerPresentation` (precio base por unidad); si no, devuelve el `price` del producto.
-  - `ProductPresentation` type: añadido `priceOverride`.
-  - `DraftLine` type: añadido `productPrice` para conservar el precio del producto independientemente de la presentación.
+  - Nueva funciï¿½n `resolveUnitPriceBaseForPresentation`: si la presentaciï¿½n tiene `priceOverride`, devuelve `priceOverride / unitsPerPresentation` (precio base por unidad); si no, devuelve el `price` del producto.
+  - `ProductPresentation` type: aï¿½adido `priceOverride`.
+  - `DraftLine` type: aï¿½adido `productPrice` para conservar el precio del producto independientemente de la presentaciï¿½n.
   - `buildDraftFromQuote`: inicializa `productPrice` y `unitPriceBase` desde `l.unitPrice`.
-  - `ProductSelector` onChange: inicializa `unitPriceBase` y `productPrice` usando `p.price` y la presentación por defecto.
-  - Select de presentación onChange: recalcula `unitPriceBase` usando `resolveUnitPriceBaseForPresentation` con `productPrice`.
-  - Creación de filas nuevas: inicializa `productPrice: 0`.
+  - `ProductSelector` onChange: inicializa `unitPriceBase` y `productPrice` usando `p.price` y la presentaciï¿½n por defecto.
+  - Select de presentaciï¿½n onChange: recalcula `unitPriceBase` usando `resolveUnitPriceBaseForPresentation` con `productPrice`.
+  - Creaciï¿½n de filas nuevas: inicializa `productPrice: 0`.
 
 ### Backend
-- Sin cambios. El backend (`salesQuotes.ts`) ya resolvía correctamente el precio al crear/actualizar cotizaciones: usaba `line.unitPrice` si venía definido, o `product.price` / `priceOverride / unitsPerPresentation` si no. El problema era únicamente frontend.
+- Sin cambios. El backend (`salesQuotes.ts`) ya resolvï¿½a correctamente el precio al crear/actualizar cotizaciones: usaba `line.unitPrice` si venï¿½a definido, o `product.price` / `priceOverride / unitsPerPresentation` si no. El problema era ï¿½nicamente frontend.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend y backend.
 - Sin migraciones Prisma nuevas.
 
@@ -1024,29 +1024,29 @@ ull si la solicitud no ha sido enviada todavía).
 ## **[10 Ago 2026] Reportes: actividad de sucursales por tipo (Proveedor / Venta)**
 
 ### Objetivo alcanzado
-- Nuevas pestañas en `StockReportsPage.tsx`: **Proveedor** y **Ventas Sucursal**, que muestran KPIs y tablas de actividad filtrada por `WarehouseType`.
+- Nuevas pestaï¿½as en `StockReportsPage.tsx`: **Proveedor** y **Ventas Sucursal**, que muestran KPIs y tablas de actividad filtrada por `WarehouseType`.
 
 ### API
 - `GET /api/v1/reports/stock/provider-activity`: para warehouses tipo `PROVIDER`. KPIs y tabla con lotes creados, transferencias enviadas (y qty), ajustes (y qty de salida).
-- `GET /api/v1/reports/stock/sales-branch-activity`: para warehouses tipo `SALES`. KPIs y tabla con lotes recibidos, solicitudes aceptadas/rechazadas/pendientes, cotizaciones creadas, órdenes creadas y monto de ventas.
+- `GET /api/v1/reports/stock/sales-branch-activity`: para warehouses tipo `SALES`. KPIs y tabla con lotes recibidos, solicitudes aceptadas/rechazadas/pendientes, cotizaciones creadas, ï¿½rdenes creadas y monto de ventas.
 
 ### Frontend
 - Tipos `ProviderActivityItem` y `SalesBranchActivityItem` agregados.
-- Queries `providerActivityQuery` y `salesBranchActivityQuery` (enabled solo en sus pestañas).
+- Queries `providerActivityQuery` y `salesBranchActivityQuery` (enabled solo en sus pestaï¿½as).
 - KPIs y tables con columnas adaptadas a cada tipo de sucursal.
 
 ### Backend (`backend/src/adapters/http/routes/reports.ts`)
 - `ProviderActivityRow` y `SalesBranchActivityRow` types agregados.
 - Consultas SQL con CTE `provider_warehouses` / `sales_warehouses` filtrando por `WarehouseType`.
 - Los queries usan `db.$queryRaw<ProviderActivityRow[]>` y `db.$queryRaw<SalesBranchActivityRow[]>` para correctos tipos.
-- **Corrección de filtrado de fechas**: las consultas SQL usaban `BETWEEN ${from}::timestamptz AND ${to}::timestamptz`, pero cuando `from`/`to` son `null` (sin filtro) `BETWEEN NULL` devuelve 0 resultados. Reemplazado por patrón `(${from ?? null}::timestamptz IS NULL OR col >= ${from}) AND (${to ?? null}::timestamptz IS NULL OR col < ${to})` (to exclusivo), igual que el resto del archivo. Esto asegura que `from=2026-07-01&to=2026-08-01` reporte todo julio completo.
-- **Corrección `quotesCreated`**: ahora filtra por `Location.warehouseId = sw.id` (coteo previo a `Quote.locationId ? Location.warehouseId`), no devolvía el total del tenant.
+- **Correcciï¿½n de filtrado de fechas**: las consultas SQL usaban `BETWEEN ${from}::timestamptz AND ${to}::timestamptz`, pero cuando `from`/`to` son `null` (sin filtro) `BETWEEN NULL` devuelve 0 resultados. Reemplazado por patrï¿½n `(${from ?? null}::timestamptz IS NULL OR col >= ${from}) AND (${to ?? null}::timestamptz IS NULL OR col < ${to})` (to exclusivo), igual que el resto del archivo. Esto asegura que `from=2026-07-01&to=2026-08-01` reporte todo julio completo.
+- **Correcciï¿½n `quotesCreated`**: ahora filtra por `Location.warehouseId = sw.id` (coteo previo a `Quote.locationId ? Location.warehouseId`), no devolvï¿½a el total del tenant.
 
 ### Frontend
-- El selector de fechas default: primer día del mes actual a primer día del mes siguiente (`startOfMonth` / `startOfNextMonth`), compatible con el filtro `to` exclusivo del backend.
+- El selector de fechas default: primer dï¿½a del mes actual a primer dï¿½a del mes siguiente (`startOfMonth` / `startOfNextMonth`), compatible con el filtro `to` exclusivo del backend.
 - Query params `from` / `to` en formato ISO date (`YYYY-MM-DD`), parseados por `z.coerce.date()` en el backend.
 
-### Verificación
+### Verificaciï¿½n
 - Reporte de julio (`from=2026-07-01&to=2026-08-01`) validado contra endpoint `/api/v1/reports/stock/provider-activity` ? 401 (auth correcto, ruta registrada sin duplicados).
 - Docker build OK (frontend y backend).
 - Container backend healthy en puerto 6000.
@@ -1054,11 +1054,11 @@ ull si la solicitud no ha sido enviada todavía).
 ---
 
 ### Objetivo alcanzado
-- Las sucursales (warehouses) ahora tienen un **tipo** (`PROVIDER`/`SALES`). Solo los warehouses tipo **Proveedor** pueden crear lotes y ajustar stock (ingresos `IN`/`ADJUSTMENT`); los warehouses tipo **Venta** ingresan stock únicamente por transferencias (`TRANSFER`) o recepción de solicitudes (`MOVEMENT_REQUEST_RECEIPT`).
+- Las sucursales (warehouses) ahora tienen un **tipo** (`PROVIDER`/`SALES`). Solo los warehouses tipo **Proveedor** pueden crear lotes y ajustar stock (ingresos `IN`/`ADJUSTMENT`); los warehouses tipo **Venta** ingresan stock ï¿½nicamente por transferencias (`TRANSFER`) o recepciï¿½n de solicitudes (`MOVEMENT_REQUEST_RECEIPT`).
 
 ### Backend
 - **Prisma** (`schema.prisma`): nuevo enum `WarehouseType { PROVIDER SALES }` y campo `type: WarehouseType @default(SALES)` en el modelo `Warehouse`.
-- **Migración** `20260809120000_add_warehouse_type/migration.sql`: `CREATE TYPE "WarehouseType"` + `ALTER TABLE "Warehouse" ADD COLUMN "type" "WarehouseType" NOT NULL DEFAULT 'SALES'` (warehouses existentes pasan a Venta).
+- **Migraciï¿½n** `20260809120000_add_warehouse_type/migration.sql`: `CREATE TYPE "WarehouseType"` + `ALTER TABLE "Warehouse" ADD COLUMN "type" "WarehouseType" NOT NULL DEFAULT 'SALES'` (warehouses existentes pasan a Venta).
 - **`warehouses.ts`**: `GET /warehouses` incluye `type`; `POST/ PATCH /warehouses` aceptan/actualizan `type` (default `SALES`).
 - **`products.ts`** (`POST /api/v1/products/:id/batches`): el `initialStock.warehouseId` (o el warehouse del `toLocationId`) debe ser `PROVIDER`, sino 403.
 - **`stock.ts`** (`POST /api/v1/stock/movements`):
@@ -1067,51 +1067,51 @@ ull si la solicitud no ha sido enviada todavía).
 - **`auth.ts`** (`GET /api/v1/auth/me`): incluye `warehouse.type` en la respuesta para que el cliente conozca el tipo del warehouse activo del usuario.
 
 ### Frontend
-- **`useNavigation.ts`**: la entrada **"?? Sucursales"** pasó del grupo **Almacén** al grupo **Sistema** (solo `TenantAdmin` ve el menú Sistema); así solo los administradores acceden a la gestión de sucursales.
+- **`useNavigation.ts`**: la entrada **"?? Sucursales"** pasï¿½ del grupo **Almacï¿½n** al grupo **Sistema** (solo `TenantAdmin` ve el menï¿½ Sistema); asï¿½ solo los administradores acceden a la gestiï¿½n de sucursales.
 - **`WarehousesPage.tsx`**: columna "Tipo" en la tabla; selector de tipo (Proveedor/Venta) en crear y editar; el `type` viaja en los payloads `POST/PATCH`.
-- **`ProductDetailPage.tsx`**: el selector de "Sucursal/Almacén (ingreso inicial)" al crear lotes se filtra a warehouses tipo **Proveedor**; se muestra aviso informativo cuando la sucursal activa del usuario es Venta o no hay Proveedores activos. El ajuste de lotes ya se restringe al warehouse de ingreso original (Proveedor) por la validación existente y el backend.
+- **`ProductDetailPage.tsx`**: el selector de "Sucursal/Almacï¿½n (ingreso inicial)" al crear lotes se filtra a warehouses tipo **Proveedor**; se muestra aviso informativo cuando la sucursal activa del usuario es Venta o no hay Proveedores activos. El ajuste de lotes ya se restringe al warehouse de ingreso original (Proveedor) por la validaciï¿½n existente y el backend.
 
-### Operación
-- Nueva migración Prisma: `20260809120000_add_warehouse_type/migration.sql` — aplicar antes del deploy (`prisma migrate deploy`).
+### Operaciï¿½n
+- Nueva migraciï¿½n Prisma: `20260809120000_add_warehouse_type/migration.sql` ï¿½ aplicar antes del deploy (`prisma migrate deploy`).
 - `npm --prefix backend run prisma:generate` ejecutado.
 - Typecheck OK en backend y frontend.
 
 ---
 
-## **[08 Ago 2026] Ergonomía: deshabilitar scroll de rueda en inputs numéricos**
+## **[08 Ago 2026] Ergonomï¿½a: deshabilitar scroll de rueda en inputs numï¿½ricos**
 
 ### Objetivo alcanzado
-- Prevenir que la rueda del mouse cambie accidentalmente valores en inputs numéricos (`type="number"`) al hacer scroll sobre ellos, un problema frecuente al seleccionar productos y cantidades (100 ? 101/99).
+- Prevenir que la rueda del mouse cambie accidentalmente valores en inputs numï¿½ricos (`type="number"`) al hacer scroll sobre ellos, un problema frecuente al seleccionar productos y cantidades (100 ? 101/99).
 
 ### Frontend (`frontend/src/components/common/Input.tsx` + `frontend/src/main.tsx`)
-- `Input` component: agrega `onWheel` que cancela `preventDefault()` cuando `type === 'number'`, preservando el `onWheel` del consumidor (combinado) y no afectando inputs no numéricos.
+- `Input` component: agrega `onWheel` que cancela `preventDefault()` cuando `type === 'number'`, preservando el `onWheel` del consumidor (combinado) y no afectando inputs no numï¿½ricos.
 - `main.tsx`: hook `useEffect` global que registra un listener de `wheel` en fase de captura (`{ capture: true, passive: false }`) que cancela el scroll sobre cualquier `input[type=number"]` que no pase por el componente `Input` (cobertura completa).
 - Inputs nativos `<XAxis type="number">` de recharts no se ven afectados (no son `input`).
 
-### Operación
+### Operaciï¿½n
 - Frontend compilado correctamente (`npm --prefix frontend run build`).
 - Sin migraciones Prisma ni cambios de backend.
 
 ---
 
-## **[07 Ago 2026] Kardex de inventario — formato WAREHOUSE:Location, filtrado por sucursal, ajustes y ventas**
+## **[07 Ago 2026] Kardex de inventario ï¿½ formato WAREHOUSE:Location, filtrado por sucursal, ajustes y ventas**
 
 ### Objetivo alcanzado
-- Refinamiento del kardex de inventario para mostrar Origen y Destino con el formato `WAREHOUSE:Location` (código de sucursal sin prefijo `SUC-` + código de ubicación), filtrar movimientos por la sucursal consultada, incluir ajustes de stock, y mostrar órdenes de venta con nombre del cliente en la columna Destino.
+- Refinamiento del kardex de inventario para mostrar Origen y Destino con el formato `WAREHOUSE:Location` (cï¿½digo de sucursal sin prefijo `SUC-` + cï¿½digo de ubicaciï¿½n), filtrar movimientos por la sucursal consultada, incluir ajustes de stock, y mostrar ï¿½rdenes de venta con nombre del cliente en la columna Destino.
 
 ### Backend (`backend/src/adapters/http/routes/products.ts`)
 - `GET /api/v1/products/:id/kardex`: agrega `fromWarehouseCode`, `toWarehouseCode`, `fromLocationCode`, `toLocationCode` a la respuesta (`KardexRow` y `KardexItem`).
-- Para movimientos `OUT` + `SALES_ORDER`: el `toCode` se muestra como el número de orden y `toWarehouseCode` como el nombre del cliente. La columna "Detalle" incluye el nombre del cliente para estas ventas.
+- Para movimientos `OUT` + `SALES_ORDER`: el `toCode` se muestra como el nï¿½mero de orden y `toWarehouseCode` como el nombre del cliente. La columna "Detalle" incluye el nombre del cliente para estas ventas.
 - Nueva query secundaria extrae `customer.name` desde `salesOrder` (lookup por `referenceId = order.number`) para enriquecer el kardex.
 - El `runningBalance` (Saldo acumulado) se calcula solo sobre movimientos que afectan la sucursal filtrada (`affectsWarehouse`), respetando `entry`/`exit` por tipo (IN/OUT/TRANSFER/ADJUSTMENT).
-- La lógica de `affectsWarehouse` incluye correctamente `type: 'ADJUSTMENT'` (tanto para `warehouseLocationIds` como para `locationId`).
+- La lï¿½gica de `affectsWarehouse` incluye correctamente `type: 'ADJUSTMENT'` (tanto para `warehouseLocationIds` como para `locationId`).
 
 ### Frontend (`frontend/src/pages/stock/InventoryPage.tsx`)
 - Header del kardex muestra la sucursal a la derecha (`Sucursal: LPZ`).
-- Columnas "Origen" y "Destino" usan el formato `WAREHOUSE:Location` (ej: `LPZ:Privado ? SCZ:Público`), sin prefijo `SUC-` en el código de sucursal.
+- Columnas "Origen" y "Destino" usan el formato `WAREHOUSE:Location` (ej: `LPZ:Privado ? SCZ:Pï¿½blico`), sin prefijo `SUC-` en el cï¿½digo de sucursal.
 - El kardex filtra y muestra solo movimientos con `affectsWarehouse === true` (transferencias, ingresos, salidas, ajustes, recepciones y devoluciones que impactan la sucursal).
 - El saldo acumulado (`Saldo` columna) se calcula sobre movimientos filtrados, mostrando el saldo total del producto en la sucursal en cada paso (ej: 2000 ? 1960 tras una venta de 40).
-- Exportación a Excel refleja el mismo formato y filtrado.
+- Exportaciï¿½n a Excel refleja el mismo formato y filtrado.
 - Los ajustes (`ADJUSTMENT`) aparecen correctamente cuando su `fromLocationId`/`toLocationId` pertenece a la sucursal filtrada.
 - Las ventas (`OUT` + `SALES_ORDER`) muestran `NRO_ORDEN: NombreCliente` en la columna "Destino".
 
@@ -1119,276 +1119,276 @@ ull si la solicitud no ha sido enviada todavía).
 - Columna "Origen ? Destino" usa el formato `WAREHOUSE:Location` (sin prefijo `SUC-`) para movimientos completados.
 
 ### Frontend (`frontend/src/components/MovementHistoryTab.tsx`)
-- Columna "Origen ? Destino" usa el formato `WAREHOUSE:Location` con `SUC-` removido de los códigos de sucursal.
+- Columna "Origen ? Destino" usa el formato `WAREHOUSE:Location` con `SUC-` removido de los cï¿½digos de sucursal.
 
-### Operación
+### Operaciï¿½n
 - Backend y frontend compilados correctamente sin errores de tipado.
 - No se requieren migraciones Prisma nuevas para estos cambios (solo cambios en queries y rendering).
 
 ---
 
 ### Objetivo alcanzado
-- Se implementaron 4 features: Kardex por presentación con exportación Excel, modal de entrega con manejo de devoluciones parciales, enrutamiento a sub-almacén en solicitudes de movimiento, y soporte de upload de comprobantes en PDF.
+- Se implementaron 4 features: Kardex por presentaciï¿½n con exportaciï¿½n Excel, modal de entrega con manejo de devoluciones parciales, enrutamiento a sub-almacï¿½n en solicitudes de movimiento, y soporte de upload de comprobantes en PDF.
 
 ### Frontend
-- **Kardex (`InventoryPage.tsx`)**: el botón "Kardex" se movió de la vista "Por Producto" a la vista "Por Sucursal", donde aparece en el header de cada producto. El `KardexModalContent` ahora acepta `warehouseId` y pasa `warehouseId` como query param al endpoint, filtrando movimientos por la sucursal. El kardex muestra todos los movimientos del producto (no solo los de la sucursal) con un badge "Sí/Otra sucursal" indicando si cada movimiento afecta a la sucursal filtrada. El balance acumulado solo incluye movimientos que afectan a la sucursal. La tabla incluye columnas de "Origen", "Destino" y "Sucursal". Exportación a Excel actualizada.
-- **`ImageUpload.tsx`**: omite compresión para archivos PDF (contentType `application/pdf`); preview muestra ícono ?? en lugar de imagen roto.
-- **`DeliveriesPage.tsx`**: botón "Marcar como entregado" abre `DeliveryModal` (reemplaza `window.confirm`) con modos NORMAL/PARCIAL, editor de líneas de devolución (cantidad, motivo, nota por línea) y exportación Excel; `deliverOrder()` envía el endpoint `deliver-with-returns`.
-- **`MovementRequestsPage.tsx`**: modal de creación agrega "Sub-Almacén destino" (`Select` poblado desde locations del warehouse destino); envía `toLocationId` en `createMovementRequest`; el detalle muestra `toLocation.code`.
+- **Kardex (`InventoryPage.tsx`)**: el botï¿½n "Kardex" se moviï¿½ de la vista "Por Producto" a la vista "Por Sucursal", donde aparece en el header de cada producto. El `KardexModalContent` ahora acepta `warehouseId` y pasa `warehouseId` como query param al endpoint, filtrando movimientos por la sucursal. El kardex muestra todos los movimientos del producto (no solo los de la sucursal) con un badge "Sï¿½/Otra sucursal" indicando si cada movimiento afecta a la sucursal filtrada. El balance acumulado solo incluye movimientos que afectan a la sucursal. La tabla incluye columnas de "Origen", "Destino" y "Sucursal". Exportaciï¿½n a Excel actualizada.
+- **`ImageUpload.tsx`**: omite compresiï¿½n para archivos PDF (contentType `application/pdf`); preview muestra ï¿½cono ?? en lugar de imagen roto.
+- **`DeliveriesPage.tsx`**: botï¿½n "Marcar como entregado" abre `DeliveryModal` (reemplaza `window.confirm`) con modos NORMAL/PARCIAL, editor de lï¿½neas de devoluciï¿½n (cantidad, motivo, nota por lï¿½nea) y exportaciï¿½n Excel; `deliverOrder()` envï¿½a el endpoint `deliver-with-returns`.
+- **`MovementRequestsPage.tsx`**: modal de creaciï¿½n agrega "Sub-Almacï¿½n destino" (`Select` poblado desde locations del warehouse destino); envï¿½a `toLocationId` en `createMovementRequest`; el detalle muestra `toLocation.code`.
 - **`PaymentsPage.tsx`**: el `accept` del `ImageUpload` incluye `application/pdf`.
 
 ### Backend
-- **`Product` kardex**: `GET /api/v1/products/:id/kardex` (routes/products.ts:1391) devuelve movimientos agrupados por presentación con saldos acumulados, datos de lote/ubicación y saldos finales por presentación. Acepta query params `presentationId`, `warehouseId`, `locationId`, `from`, `to`. Los movimientos sin `presentationId` (ej. ingresos iniciales de lote) se atribuyen a la presentación default en el balance. El `presById` ahora incluye todas las presentaciones activas del producto, no solo las presentes en movimientos.
-- **Kardex general unificado (AuditEvent-based)**: el endpoint `GET /api/v1/products/:id/kardex` fue refactorizado para reconstruir el saldo línea a línea desde `AuditEvent` (`action = 'stock.movement.create'`), ordenado cronológicamente ASC. El flujo: Sucursal ? Locations ? InventoryBalance IDs ? AuditEvents. El kardex muestra todo en unidades base con columnas: Fecha, Lote, Presentación, Origen, Destino, Entrada, Salida, Saldo, Sucursal. Transferencias (`TRANSFER`) solo afectan si from/to están en la sucursal; movimientos `IN`/`OUT` sin ubicación se atribuyen a la sucursal. El `AuditEvent.after` contiene `{ movement, fromBalance, toBalance }`; el saldo se toma del `fromBalance`/`toBalance` cuando está disponible (respaldo autoritativo), cayendo al acumulado si no hay evento. El saldo actual proviene de `InventoryBalance` (fuente autoritativa). Se eliminaron las pestañas por presentación en el frontend; el modal ahora muestra una tabla unificada + resumen consolidado por lotes/presentaciones al pie (ej: "Total: 4,550 unidades distribuidas en 5 lotes: - 2,550 en unidades sueltas - 1,000 en 100 cajas de 10u"). La columna "Detalle" se reemplazó por tooltip.
-- **`StockMovementRequest` + `Location`**: migración `20260803143835_add_kardex_and_movement_request_to_location` agrega `toLocationId` (UUID) a `StockMovementRequest` y relación `Location.movementRequestDestinations`; listado/plan incluyen `toLocationId` + `toLocation` con warehouse anidado.
+- **`Product` kardex**: `GET /api/v1/products/:id/kardex` (routes/products.ts:1391) devuelve movimientos agrupados por presentaciï¿½n con saldos acumulados, datos de lote/ubicaciï¿½n y saldos finales por presentaciï¿½n. Acepta query params `presentationId`, `warehouseId`, `locationId`, `from`, `to`. Los movimientos sin `presentationId` (ej. ingresos iniciales de lote) se atribuyen a la presentaciï¿½n default en el balance. El `presById` ahora incluye todas las presentaciones activas del producto, no solo las presentes en movimientos.
+- **Kardex general unificado (AuditEvent-based)**: el endpoint `GET /api/v1/products/:id/kardex` fue refactorizado para reconstruir el saldo lï¿½nea a lï¿½nea desde `AuditEvent` (`action = 'stock.movement.create'`), ordenado cronolï¿½gicamente ASC. El flujo: Sucursal ? Locations ? InventoryBalance IDs ? AuditEvents. El kardex muestra todo en unidades base con columnas: Fecha, Lote, Presentaciï¿½n, Origen, Destino, Entrada, Salida, Saldo, Sucursal. Transferencias (`TRANSFER`) solo afectan si from/to estï¿½n en la sucursal; movimientos `IN`/`OUT` sin ubicaciï¿½n se atribuyen a la sucursal. El `AuditEvent.after` contiene `{ movement, fromBalance, toBalance }`; el saldo se toma del `fromBalance`/`toBalance` cuando estï¿½ disponible (respaldo autoritativo), cayendo al acumulado si no hay evento. El saldo actual proviene de `InventoryBalance` (fuente autoritativa). Se eliminaron las pestaï¿½as por presentaciï¿½n en el frontend; el modal ahora muestra una tabla unificada + resumen consolidado por lotes/presentaciones al pie (ej: "Total: 4,550 unidades distribuidas en 5 lotes: - 2,550 en unidades sueltas - 1,000 en 100 cajas de 10u"). La columna "Detalle" se reemplazï¿½ por tooltip.
+- **`StockMovementRequest` + `Location`**: migraciï¿½n `20260803143835_add_kardex_and_movement_request_to_location` agrega `toLocationId` (UUID) a `StockMovementRequest` y relaciï¿½n `Location.movementRequestDestinations`; listado/plan incluyen `toLocationId` + `toLocation` con warehouse anidado.
 - **Entregas con devoluciones**: `POST /api/v1/sales/orders/:id/deliver-with-returns` (routes/salesOrders.ts:1333) con `orderDeliverWithReturnsSchema` acepta `returns[]`; `POST /api/v1/sales/orders/:id/return` para devoluciones standalone.
-- **Upload de comprobantes PDF**: `POST /api/v1/sales/payments/proof-upload` (routes/salesPayments.ts:91) acepta `application/pdf` en `allowedContentTypes`; `POST /api/v1/stock/returns/photo-upload` también acepta `application/pdf`.
+- **Upload de comprobantes PDF**: `POST /api/v1/sales/payments/proof-upload` (routes/salesPayments.ts:91) acepta `application/pdf` en `allowedContentTypes`; `POST /api/v1/stock/returns/photo-upload` tambiï¿½n acepta `application/pdf`.
 
-### Operación
-- Nueva migración Prisma: `20260803143835_add_kardex_and_movement_request_to_location/migration.sql`.
+### Operaciï¿½n
+- Nueva migraciï¿½n Prisma: `20260803143835_add_kardex_and_movement_request_to_location/migration.sql`.
 - `npm run prisma:generate --prefix backend` ejecutado.
 - Backend compilado correctamente con `npm --prefix backend run build`.
 - Frontend compilado correctamente con `npm --prefix frontend run build`.
-- Deploy manual con `deploy.sh` requiere aplicar la nueva migración antes de reiniciar servicios.
+- Deploy manual con `deploy.sh` requiere aplicar la nueva migraciï¿½n antes de reiniciar servicios.
 
 ---
 
-## **[08 Jul 2026] Versión 2.1.4 — Reportes de ventas: estado por defecto "Todos" y sin recorte de filas**
+## **[08 Jul 2026] Versiï¿½n 2.1.4 ï¿½ Reportes de ventas: estado por defecto "Todos" y sin recorte de filas**
 
 ### Objetivo alcanzado
-- Se corrigió que **Reportes > Ventas** mostrara por defecto solo órdenes `FULFILLED`, ocultando `DRAFT`/`CONFIRMED`/`CANCELLED` salvo que el usuario cambiara manualmente el filtro de estado.
-- Se corrigió que los reportes agregados (por cliente, por ciudad, top productos, márgenes) y los drill-down de órdenes recortaran silenciosamente filas más allá de un límite fijo bajo (15/20/25/30/100), dando la impresión de que faltaban ventas.
+- Se corrigiï¿½ que **Reportes > Ventas** mostrara por defecto solo ï¿½rdenes `FULFILLED`, ocultando `DRAFT`/`CONFIRMED`/`CANCELLED` salvo que el usuario cambiara manualmente el filtro de estado.
+- Se corrigiï¿½ que los reportes agregados (por cliente, por ciudad, top productos, mï¿½rgenes) y los drill-down de ï¿½rdenes recortaran silenciosamente filas mï¿½s allï¿½ de un lï¿½mite fijo bajo (15/20/25/30/100), dando la impresiï¿½n de que faltaban ventas.
 
 ### Frontend
-- `SalesReportsPage.tsx`: el estado inicial del filtro de estado pasa de `'FULFILLED'` a `'ALL'` ("TODOS"), consistente en todas las pestañas (Mes, Clientes, Ciudades, Top Productos, Comparación, Márgenes).
-- Se subieron los `take` hardcodeados de las consultas agregadas (clientes, ciudades, top productos, márgenes) y de los drill-down por ciudad/cliente/producto de 15–100 a 1000, para que el reporte muestre todas las filas disponibles en un solo llamado.
+- `SalesReportsPage.tsx`: el estado inicial del filtro de estado pasa de `'FULFILLED'` a `'ALL'` ("TODOS"), consistente en todas las pestaï¿½as (Mes, Clientes, Ciudades, Top Productos, Comparaciï¿½n, Mï¿½rgenes).
+- Se subieron los `take` hardcodeados de las consultas agregadas (clientes, ciudades, top productos, mï¿½rgenes) y de los drill-down por ciudad/cliente/producto de 15ï¿½100 a 1000, para que el reporte muestre todas las filas disponibles en un solo llamado.
 
 ### Backend
-- Se elevó el tope máximo permitido de `take` en los endpoints `reports/sales/top-products`, `reports/sales/margins`, `reports/sales/by-customer` y `reports/sales/by-city` de 50/200 a 1000.
-- Se elevó el tope máximo de `take` en `GET /api/v1/sales/orders` (usado por los drill-down) de 100 a 1000. El valor por defecto no cambió, por lo que otros consumidores del endpoint (ej. entregas) no se ven afectados.
-- **Pendiente/mejora futura**: el límite de 1000 sigue siendo un tope fijo; si un tenant llega a superar esa cantidad de filas en un reporte agregado o de drill-down, se recomienda reemplazarlo por paginación real (cursor) en vez de seguir subiendo el número.
+- Se elevï¿½ el tope mï¿½ximo permitido de `take` en los endpoints `reports/sales/top-products`, `reports/sales/margins`, `reports/sales/by-customer` y `reports/sales/by-city` de 50/200 a 1000.
+- Se elevï¿½ el tope mï¿½ximo de `take` en `GET /api/v1/sales/orders` (usado por los drill-down) de 100 a 1000. El valor por defecto no cambiï¿½, por lo que otros consumidores del endpoint (ej. entregas) no se ven afectados.
+- **Pendiente/mejora futura**: el lï¿½mite de 1000 sigue siendo un tope fijo; si un tenant llega a superar esa cantidad de filas en un reporte agregado o de drill-down, se recomienda reemplazarlo por paginaciï¿½n real (cursor) en vez de seguir subiendo el nï¿½mero.
 
-### Operación
+### Operaciï¿½n
 - Sin migraciones Prisma nuevas.
 - Backend compilado correctamente con `npm --prefix backend run build`.
 - Frontend compilado correctamente con `npm --prefix frontend run build`.
 - Deploy manual con `deploy.sh` no requiere pasos adicionales.
 
-## **[14 May 2026] Versión 2.1.3 — Advertencia de atención parcial en solicitudes**
+## **[14 May 2026] Versiï¿½n 2.1.3 ï¿½ Advertencia de atenciï¿½n parcial en solicitudes**
 
 ### Objetivo alcanzado
-- En la pantalla **Atender solicitudes** (`/stock/fulfill-requests`), al seleccionar lotes que no cubren todos los ítems solicitados, el flujo de confirmación muestra al operador un resumen visual antes de proceder.
+- En la pantalla **Atender solicitudes** (`/stock/fulfill-requests`), al seleccionar lotes que no cubren todos los ï¿½tems solicitados, el flujo de confirmaciï¿½n muestra al operador un resumen visual antes de proceder.
 
 ### Frontend
-- El botón *Confirmar Transferencia* detecta si algún ítem queda sin cobertura completa (`isPartialFulfillment`) y cambia a amarillo.
-- Al pulsarlo, se abre un modal intermedio con la lista de ítems clasificados: **Completo** (verde ?), **Parcial** (amarillo ?) y **No atendido** (rojo ?), indicando las cantidades enviadas vs. requeridas.
-- El modal ofrece dos acciones: *Volver a revisar* (cierra el modal) y *Confirmar atención parcial* (procede con el envío).
-- La lógica de construcción del payload (`performFulfillment`) fue extraída del `onClick` inline a una función reutilizable compartida por ambos caminos de confirmación.
+- El botï¿½n *Confirmar Transferencia* detecta si algï¿½n ï¿½tem queda sin cobertura completa (`isPartialFulfillment`) y cambia a amarillo.
+- Al pulsarlo, se abre un modal intermedio con la lista de ï¿½tems clasificados: **Completo** (verde ?), **Parcial** (amarillo ?) y **No atendido** (rojo ?), indicando las cantidades enviadas vs. requeridas.
+- El modal ofrece dos acciones: *Volver a revisar* (cierra el modal) y *Confirmar atenciï¿½n parcial* (procede con el envï¿½o).
+- La lï¿½gica de construcciï¿½n del payload (`performFulfillment`) fue extraï¿½da del `onClick` inline a una funciï¿½n reutilizable compartida por ambos caminos de confirmaciï¿½n.
 
 ### Backend
 - Sin cambios. El endpoint `POST /api/v1/stock/movement-requests/bulk-fulfill` acepta atenciones parciales desde antes.
 
-### Operación
+### Operaciï¿½n
 - Sin migraciones Prisma nuevas.
 - Frontend compilable sin errores (`npm --prefix frontend run build`).
 - Deploy manual con `deploy.sh` no requiere pasos adicionales.
 
-## **[13 May 2026] Versión 2.1.2 — Historial de movimientos con búsqueda por lote, producto y usuario**
+## **[13 May 2026] Versiï¿½n 2.1.2 ï¿½ Historial de movimientos con bï¿½squeda por lote, producto y usuario**
 
 ### Objetivo alcanzado
-- Se añadió la vista **Hist. Movimientos** en `/stock/movements` como pestaña adicional junto al formulario existente.
+- Se aï¿½adiï¿½ la vista **Hist. Movimientos** en `/stock/movements` como pestaï¿½a adicional junto al formulario existente.
 - Permite consultar el historial completo de movimientos realizados con cuatro modos de filtrado interactivos, sin requerir cambios en backend.
 
 ### Frontend
-- `/stock/movements` incorpora una segunda pestaña `?? Hist. Movimientos` (componente `MovementHistoryTab`).
-- **Por fecha**: ordena ascendente o descendente; opcionalmente filtra por una fecha específica.
-- **Por lote**: buscador con autocompletado — al seleccionar un lote muestra todos los movimientos (ingresos, transferencias, ajustes, salidas, etc.) que contienen ese lote en cualquiera de sus líneas.
-- **Por producto**: buscador con autocompletado — muestra todos los movimientos asociados al producto elegido.
-- **Por usuario**: buscador con autocompletado — muestra todos los movimientos realizados o solicitados por ese usuario.
-- En modos lote/producto, el componente precarga en segundo plano el detalle de picking de cada movimiento para construir el índice de búsqueda. El índice almacena **todas las líneas** del picking (no solo la primera), garantizando trazabilidad completa en movimientos con múltiples ítems.
-- El dropdown de sugerencias filtra conforme el usuario escribe y desaparece al confirmar la selección, que se muestra como chip con opción de cambio.
+- `/stock/movements` incorpora una segunda pestaï¿½a `?? Hist. Movimientos` (componente `MovementHistoryTab`).
+- **Por fecha**: ordena ascendente o descendente; opcionalmente filtra por una fecha especï¿½fica.
+- **Por lote**: buscador con autocompletado ï¿½ al seleccionar un lote muestra todos los movimientos (ingresos, transferencias, ajustes, salidas, etc.) que contienen ese lote en cualquiera de sus lï¿½neas.
+- **Por producto**: buscador con autocompletado ï¿½ muestra todos los movimientos asociados al producto elegido.
+- **Por usuario**: buscador con autocompletado ï¿½ muestra todos los movimientos realizados o solicitados por ese usuario.
+- En modos lote/producto, el componente precarga en segundo plano el detalle de picking de cada movimiento para construir el ï¿½ndice de bï¿½squeda. El ï¿½ndice almacena **todas las lï¿½neas** del picking (no solo la primera), garantizando trazabilidad completa en movimientos con mï¿½ltiples ï¿½tems.
+- El dropdown de sugerencias filtra conforme el usuario escribe y desaparece al confirmar la selecciï¿½n, que se muestra como chip con opciï¿½n de cambio.
 
 ### Backend
 - Sin cambios. La vista consume endpoints ya existentes: `GET /api/v1/stock/completed-movements` y `GET /api/v1/stock/completed-movements/:id/picking`.
 
-### Operación
+### Operaciï¿½n
 - Sin migraciones Prisma nuevas.
 - Frontend compilable sin errores (`npm --prefix frontend run build`).
 - Deploy manual con `deploy.sh` no requiere pasos adicionales.
 
-## **[02 Abr 2026] Versión 2.1.1 — badges operativos + restricción de edición de lotes**
+## **[02 Abr 2026] Versiï¿½n 2.1.1 ï¿½ badges operativos + restricciï¿½n de ediciï¿½n de lotes**
 
 ### Objetivo alcanzado
-- Se cerró la entrega `2.1.1` para reforzar visibilidad operativa en stock y endurecer el control funcional sobre la edición manual de lotes ya distribuidos.
-- La release mantiene el mismo esquema de despliegue manual vía `deploy.sh` y no introduce migraciones Prisma nuevas.
+- Se cerrï¿½ la entrega `2.1.1` para reforzar visibilidad operativa en stock y endurecer el control funcional sobre la ediciï¿½n manual de lotes ya distribuidos.
+- La release mantiene el mismo esquema de despliegue manual vï¿½a `deploy.sh` y no introduce migraciones Prisma nuevas.
 
 ### Backend
-- `GET /api/v1/products/:id/batches` ahora deriva y devuelve `originWarehouseId`, `originWarehouseCode`, `originWarehouseName`, `originLocationId` y `originLocationCode` según el primer ingreso del lote.
-- Esa metadata se calcula a partir del movimiento inbound más antiguo con `toLocationId`, manteniendo el contrato suficiente para que frontend limite ajustes al almacén de origen.
+- `GET /api/v1/products/:id/batches` ahora deriva y devuelve `originWarehouseId`, `originWarehouseCode`, `originWarehouseName`, `originLocationId` y `originLocationCode` segï¿½n el primer ingreso del lote.
+- Esa metadata se calcula a partir del movimiento inbound mï¿½s antiguo con `toLocationId`, manteniendo el contrato suficiente para que frontend limite ajustes al almacï¿½n de origen.
 
 ### Frontend
-- El menú compartido `Accesos rápidos` en stock ahora muestra badges persistentes para `Atender solicitudes` y `Recepción/Devolución` en todas las vistas que reutilizan el componente.
-- El badge de solicitudes pendientes muestra desglose por sucursal en hover y el de recepción/devolución respeta el scope del usuario autenticado.
-- El modal de edición de lotes en `/catalog/products/:id` ya no permite editar fechas de fabricación o vencimiento.
-- La edición de cantidades queda acotada al remanente todavía existente en el almacén del primer ingreso del lote, evitando saltarse el flujo normal de solicitud, atención, envío y recepción.
+- El menï¿½ compartido `Accesos rï¿½pidos` en stock ahora muestra badges persistentes para `Atender solicitudes` y `Recepciï¿½n/Devoluciï¿½n` en todas las vistas que reutilizan el componente.
+- El badge de solicitudes pendientes muestra desglose por sucursal en hover y el de recepciï¿½n/devoluciï¿½n respeta el scope del usuario autenticado.
+- El modal de ediciï¿½n de lotes en `/catalog/products/:id` ya no permite editar fechas de fabricaciï¿½n o vencimiento.
+- La ediciï¿½n de cantidades queda acotada al remanente todavï¿½a existente en el almacï¿½n del primer ingreso del lote, evitando saltarse el flujo normal de solicitud, atenciï¿½n, envï¿½o y recepciï¿½n.
 
-### Operación
+### Operaciï¿½n
 - Frontend compilado correctamente con `npm --prefix frontend run build`.
 - Backend compilado correctamente con `npm --prefix backend run build`.
 - El estado del repo queda listo para deploy manual usando `deploy.sh`.
 
-## **[01 Abr 2026] Versión 2.1.0 — branding numérico + existencias + salida de muestra**
+## **[01 Abr 2026] Versiï¿½n 2.1.0 ï¿½ branding numï¿½rico + existencias + salida de muestra**
 
 ### Objetivo alcanzado
-- Se consolidó una entrega operativa `2.1.0` enfocada en consistencia numérica, trazabilidad de stock y mejora del flujo manual de movimientos.
+- Se consolidï¿½ una entrega operativa `2.1.0` enfocada en consistencia numï¿½rica, trazabilidad de stock y mejora del flujo manual de movimientos.
 - La release incorpora cambios funcionales visibles para branding, reportes y salidas de stock sin alterar el mecanismo de despliegue manual basado en `deploy.sh`.
 
 ### Backend
-- `Tenant` ahora persiste `thousandSeparator` y se incluye la migración `20260331110000_tenant_thousand_separator`.
-- Los endpoints de branding/admin/tenant exponen y toleran correctamente el nuevo campo incluso frente a entornos que aún no migraron.
+- `Tenant` ahora persiste `thousandSeparator` y se incluye la migraciï¿½n `20260331110000_tenant_thousand_separator`.
+- Los endpoints de branding/admin/tenant exponen y toleran correctamente el nuevo campo incluso frente a entornos que aï¿½n no migraron.
 - `POST /api/v1/stock/movements` valida `MANUAL_SALE`, `MANUAL_DISCARD` y `PRODUCT_SAMPLE` con sus reglas de negocio.
-- `GET /api/v1/products/:id/batches` expone `warehouseCity` por ubicación para habilitar restricciones por ciudad en frontend.
-- Se agregó `GET /api/v1/reports/stock/existencias` para consolidar stock actual y movimientos del período.
+- `GET /api/v1/products/:id/batches` expone `warehouseCity` por ubicaciï¿½n para habilitar restricciones por ciudad en frontend.
+- Se agregï¿½ `GET /api/v1/reports/stock/existencias` para consolidar stock actual y movimientos del perï¿½odo.
 
 ### Frontend
-- Branding por tenant permite elegir separador de miles y el formato se reutiliza en reportes, ventas, catálogo y documentos PDF.
-- `Reportes > Stock` agrega la pestaña `Existencias` con KPIs, tablas por sucursal y exportación PDF/XLSX.
-- `/stock/movements` agrega `Salida producto de muestra` como flujo independiente, con selección de cliente final y restricción a clientes de Cochabamba cuando el lote pertenece a esa ciudad.
+- Branding por tenant permite elegir separador de miles y el formato se reutiliza en reportes, ventas, catï¿½logo y documentos PDF.
+- `Reportes > Stock` agrega la pestaï¿½a `Existencias` con KPIs, tablas por sucursal y exportaciï¿½n PDF/XLSX.
+- `/stock/movements` agrega `Salida producto de muestra` como flujo independiente, con selecciï¿½n de cliente final y restricciï¿½n a clientes de Cochabamba cuando el lote pertenece a esa ciudad.
 - Se redujo el retardo al seleccionar lote memoizando el armado de filas de stock y evitando consultas de clientes prematuras.
 
-### Operación
+### Operaciï¿½n
 - Frontend compilado correctamente con `npm --prefix frontend run build`.
 - Backend compilado correctamente con `npm --prefix backend run build`.
-- La entrega queda lista para deploy manual; al ejecutarse `deploy.sh` debe aplicar la nueva migración antes de reiniciar servicios.
+- La entrega queda lista para deploy manual; al ejecutarse `deploy.sh` debe aplicar la nueva migraciï¿½n antes de reiniciar servicios.
 
-## **[31 Mar 2026] Versión 2.0.1 — orden alfabético en catálogo e inventario**
+## **[31 Mar 2026] Versiï¿½n 2.0.1 ï¿½ orden alfabï¿½tico en catï¿½logo e inventario**
 
 ### Objetivo alcanzado
-- Se homogenizó el orden visual de productos en pantallas operativas clave para que el usuario vea los listados en orden alfabético por nombre.
-- La entrega se considera versión `2.0.1` por tratarse de un ajuste funcional y de usabilidad sin cambios de esquema.
+- Se homogenizï¿½ el orden visual de productos en pantallas operativas clave para que el usuario vea los listados en orden alfabï¿½tico por nombre.
+- La entrega se considera versiï¿½n `2.0.1` por tratarse de un ajuste funcional y de usabilidad sin cambios de esquema.
 
 ### Frontend
-- `/catalog/products` ordena alfabéticamente tanto el listado normal como los resultados de búsqueda.
-- `/catalog/commercial` y `/catalog/seller` ordenan alfabéticamente los productos visibles antes de renderizarlos.
-- `/stock/inventory` ordena alfabéticamente la vista por producto y también los productos dentro de cada sucursal en la vista por sucursal.
-- Se centralizó el criterio en un helper compartido de ordenamiento para evitar divergencias entre pantallas.
+- `/catalog/products` ordena alfabï¿½ticamente tanto el listado normal como los resultados de bï¿½squeda.
+- `/catalog/commercial` y `/catalog/seller` ordenan alfabï¿½ticamente los productos visibles antes de renderizarlos.
+- `/stock/inventory` ordena alfabï¿½ticamente la vista por producto y tambiï¿½n los productos dentro de cada sucursal en la vista por sucursal.
+- Se centralizï¿½ el criterio en un helper compartido de ordenamiento para evitar divergencias entre pantallas.
 
-### Operación
+### Operaciï¿½n
 - No se agregaron migraciones Prisma ni cambios de despliegue.
 - El estado del repo queda listo para deploy manual usando `deploy.sh`.
 
-## **[27 Mar 2026] Catálogo y ventas: unidad base configurable + PDFs autoajustables**
+## **[27 Mar 2026] Catï¿½logo y ventas: unidad base configurable + PDFs autoajustables**
 
 ### Objetivo alcanzado
-- Se resolvió el solapamiento en PDFs de cotización y nota de entrega reemplazando el render fijo por filas con altura variable y textos envueltos.
-- Se incorporó una abreviatura de unidad base configurable por producto para que la UI y los documentos ya no dependan de `u` como sufijo fijo.
+- Se resolviï¿½ el solapamiento en PDFs de cotizaciï¿½n y nota de entrega reemplazando el render fijo por filas con altura variable y textos envueltos.
+- Se incorporï¿½ una abreviatura de unidad base configurable por producto para que la UI y los documentos ya no dependan de `u` como sufijo fijo.
 
 ### Backend
-- Se agregó `Product.baseUnitAbbreviation` con default `u` en Prisma.
-- Se incorporó la migración `20260327120000_product_base_unit_abbreviation`.
-- Se normalizó la abreviatura en altas y ediciones de productos.
-- Se expuso el nuevo campo en respuestas de catálogo, productos, cotizaciones, órdenes y stock donde aplica.
+- Se agregï¿½ `Product.baseUnitAbbreviation` con default `u` en Prisma.
+- Se incorporï¿½ la migraciï¿½n `20260327120000_product_base_unit_abbreviation`.
+- Se normalizï¿½ la abreviatura en altas y ediciones de productos.
+- Se expuso el nuevo campo en respuestas de catï¿½logo, productos, cotizaciones, ï¿½rdenes y stock donde aplica.
 
 ### Frontend
 - `/catalog/products` permite editar la abreviatura de unidad base del producto.
-- Se centralizó el formateo de presentaciones y cantidades para reutilizarlo en catálogo, carrito, cotizaciones, entregas, stock y laboratorio.
-- La exportación PDF ahora distribuye mejor columnas y calcula la altura real de cada fila antes de dibujarla.
-- Se eliminó el trazado de líneas horizontales entre registros en los PDFs exportados, tanto en documentos manuales con jsPDF como en reportes capturados desde HTML.
+- Se centralizï¿½ el formateo de presentaciones y cantidades para reutilizarlo en catï¿½logo, carrito, cotizaciones, entregas, stock y laboratorio.
+- La exportaciï¿½n PDF ahora distribuye mejor columnas y calcula la altura real de cada fila antes de dibujarla.
+- Se eliminï¿½ el trazado de lï¿½neas horizontales entre registros en los PDFs exportados, tanto en documentos manuales con jsPDF como en reportes capturados desde HTML.
 
-### Operación
-- La migración quedó aplicada y validada en el entorno Docker local.
-- El estado del repo quedó listo para deploy manual usando `deploy.sh`.
+### Operaciï¿½n
+- La migraciï¿½n quedï¿½ aplicada y validada en el entorno Docker local.
+- El estado del repo quedï¿½ listo para deploy manual usando `deploy.sh`.
 
-## **[25 Mar 2026] Versión 2.0 — Multi-marca / multi-empresa**
+## **[25 Mar 2026] Versiï¿½n 2.0 ï¿½ Multi-marca / multi-empresa**
 
 ### Objetivo alcanzado
-- Se cerró la primera versión operativa del flujo multi-marca con cambio de empresa desde sesión autenticada.
-- La versión objetivo de esta entrega pasa a ser `2.0`.
+- Se cerrï¿½ la primera versiï¿½n operativa del flujo multi-marca con cambio de empresa desde sesiï¿½n autenticada.
+- La versiï¿½n objetivo de esta entrega pasa a ser `2.0`.
 
 ### Backend
 - Se agregaron `TenantGroup`, `TenantGroupMember` y `UserTenantAccess` al esquema Prisma.
-- Se incorporó la migración `20260324120000_tenant_groups_multi_brand`.
+- Se incorporï¿½ la migraciï¿½n `20260324120000_tenant_groups_multi_brand`.
 - Se sumaron endpoints platform para crear/listar/eliminar grupos y administrar miembros.
 - Se sumaron endpoints admin para listar y guardar accesos cruzados por usuario.
-- Se agregó `POST /api/v1/auth/switch-tenant`.
-- Se corrigió el auth hook para aceptar JWTs cuyo tenant activo difiere del tenant base del usuario.
-- Se corrigió el retorno al tenant principal para que no requiera grant explícito en `UserTenantAccess`.
+- Se agregï¿½ `POST /api/v1/auth/switch-tenant`.
+- Se corrigiï¿½ el auth hook para aceptar JWTs cuyo tenant activo difiere del tenant base del usuario.
+- Se corrigiï¿½ el retorno al tenant principal para que no requiera grant explï¿½cito en `UserTenantAccess`.
 
 ### Frontend
-- Se agregó pantalla de grupos de empresas para platform admin.
-- Se agregó modal de empresas por usuario en administración.
-- Se agregó selector de empresa en el menú del usuario.
-- Se corrigió el marcado de tenant activo para usar el contexto actual y no siempre el tenant base.
+- Se agregï¿½ pantalla de grupos de empresas para platform admin.
+- Se agregï¿½ modal de empresas por usuario en administraciï¿½n.
+- Se agregï¿½ selector de empresa en el menï¿½ del usuario.
+- Se corrigiï¿½ el marcado de tenant activo para usar el contexto actual y no siempre el tenant base.
 
-### Operación
-- La base local quedó migrada y validada.
-- `deploy.sh` permanece como flujo manual previsto para subir la versión 2.0 a producción.
+### Operaciï¿½n
+- La base local quedï¿½ migrada y validada.
+- `deploy.sh` permanece como flujo manual previsto para subir la versiï¿½n 2.0 a producciï¿½n.
 
 ## Objetivo del producto
-SaaS **multi-tenant** con **single DB** (row-level `tenantId`), backend Node.js/TypeScript (estilo Clean/Hex), frontend React/Vite/Tailwind/TanStack Query, PostgreSQL, **auditoría GxP-friendly inmutable** (append-only), **Socket.io** para eventos en tiempo real, **RBAC** estricto por permisos, y búsqueda rápida.
+SaaS **multi-tenant** con **single DB** (row-level `tenantId`), backend Node.js/TypeScript (estilo Clean/Hex), frontend React/Vite/Tailwind/TanStack Query, PostgreSQL, **auditorï¿½a GxP-friendly inmutable** (append-only), **Socket.io** para eventos en tiempo real, **RBAC** estricto por permisos, y bï¿½squeda rï¿½pida.
 
 ## Hitos principales
 
-## **[20 Mar 2026] Catálogo: unicidad de presentaciones por formato + unidades**
+## **[20 Mar 2026] Catï¿½logo: unicidad de presentaciones por formato + unidades**
 
 ### Presentaciones de producto
-- Se cambió la regla de negocio de `ProductPresentation`: la unicidad ya no depende solo del formato/nombre.
-- Desde este ajuste, la combinación única es `tenantId + productId + name + unitsPerPresentation`.
-- Resultado esperado en catálogo: ahora se permiten múltiples presentaciones `Caja` para el mismo producto siempre que cambie la cantidad de unidades que contiene cada caja.
-- Ejemplos válidos: `Caja` de 20 unidades y `Caja` de 50 unidades para el mismo producto.
+- Se cambiï¿½ la regla de negocio de `ProductPresentation`: la unicidad ya no depende solo del formato/nombre.
+- Desde este ajuste, la combinaciï¿½n ï¿½nica es `tenantId + productId + name + unitsPerPresentation`.
+- Resultado esperado en catï¿½logo: ahora se permiten mï¿½ltiples presentaciones `Caja` para el mismo producto siempre que cambie la cantidad de unidades que contiene cada caja.
+- Ejemplos vï¿½lidos: `Caja` de 20 unidades y `Caja` de 50 unidades para el mismo producto.
 - Sigue bloqueado el duplicado exacto de formato con la misma cantidad de unidades.
 
 ### Backend y frontend alineados
-- Backend: se actualizó la validación y el mapeo de conflictos únicos para devolver un `409` específico cuando se repite la combinación `formato + unidades`.
+- Backend: se actualizï¿½ la validaciï¿½n y el mapeo de conflictos ï¿½nicos para devolver un `409` especï¿½fico cuando se repite la combinaciï¿½n `formato + unidades`.
 - Frontend: se ajustaron las validaciones del detalle de producto para permitir formatos repetidos con diferente `unitsPerPresentation` y bloquear solo duplicados exactos.
 
-### Persistencia y operación
-- Se agregó la migración `20260320120000_product_presentation_name_units_unique` para reemplazar el índice único anterior por uno compuesto con `unitsPerPresentation`.
-- La migración fue aplicada y validada en el entorno local Docker contra `postgres-local`.
+### Persistencia y operaciï¿½n
+- Se agregï¿½ la migraciï¿½n `20260320120000_product_presentation_name_units_unique` para reemplazar el ï¿½ndice ï¿½nico anterior por uno compuesto con `unitsPerPresentation`.
+- La migraciï¿½n fue aplicada y validada en el entorno local Docker contra `postgres-local`.
 
-### 1) Base técnica y estructura
+### 1) Base tï¿½cnica y estructura
 - Backend en `backend/`:
   - Fastify + TypeScript (ESM).
   - Prisma + PostgreSQL.
-  - Organización por adaptadores: HTTP, DB, realtime; y lógica de aplicación en `src/application/*`.
+  - Organizaciï¿½n por adaptadores: HTTP, DB, realtime; y lï¿½gica de aplicaciï¿½n en `src/application/*`.
 - Frontend en `frontend/`:
   - React + Vite + TS.
   - Tailwind v3.
   - TanStack Query para fetching y cache.
 
 ### 2) Multi-tenant
-- Todas las entidades operativas se diseñaron para operar con `tenantId` (aislamiento lógico por fila).
-- La autenticación adjunta `request.auth` con `tenantId` + `userId` + `permissions`, y se aplica como base para guards.
+- Todas las entidades operativas se diseï¿½aron para operar con `tenantId` (aislamiento lï¿½gico por fila).
+- La autenticaciï¿½n adjunta `request.auth` con `tenantId` + `userId` + `permissions`, y se aplica como base para guards.
 
 ### 3) Seguridad: Auth + RBAC
 - Auth JWT (access token) + refresh token rotativo (refresh opaco hasheado en DB).
 - RBAC por permisos (ej.: `catalog:read`, `stock:move`, etc.).
-- Guard adicional por **módulo habilitado** para el tenant (ej.: `WAREHOUSE`, `SALES`) donde aplica.
+- Guard adicional por **mï¿½dulo habilitado** para el tenant (ej.: `WAREHOUSE`, `SALES`) donde aplica.
 
-### 4) Dominio MVP: Almacén + Ventas B2B
-- Catálogo y productos:
+### 4) Dominio MVP: Almacï¿½n + Ventas B2B
+- Catï¿½logo y productos:
   - ABM de productos (create/list/get/update) y batches (create).
   - Optimistic locking por `version` en updates.
 - Stock:
   - Balances por `(tenantId, locationId, productId, batchId)`.
-  - Movimientos `IN/OUT/TRANSFER/ADJUSTMENT` con transacción y locks para evitar carreras.
-  - Emisión de eventos realtime (movement created, balance changed, low-stock simple).
+  - Movimientos `IN/OUT/TRANSFER/ADJUSTMENT` con transacciï¿½n y locks para evitar carreras.
+  - Emisiï¿½n de eventos realtime (movement created, balance changed, low-stock simple).
 - Warehouses/Locations:
   - Listado de warehouses.
   - Listado de locations por warehouse.
 - Customers:
   - ABM (create/list/get/update) con optimistic locking.
 - Sales Orders:
-  - Create draft con líneas.
+  - Create draft con lï¿½neas.
   - Confirm.
-  - Fulfill (descuenta stock + genera movimientos OUT por línea y emite eventos).
+  - Fulfill (descuenta stock + genera movimientos OUT por lï¿½nea y emite eventos).
 
-### 5) Auditoría GxP-friendly (append-only)
-- Tabla `AuditEvent` para registrar eventos relevantes (actor, acción, entidad, before/after/metadata).
-- Se incorporó endurecimiento para bloquear `UPDATE/DELETE` y mantener la auditoría como **append-only**.
-- Se expuso un read-side de auditoría con filtros y paginación para navegación operativa.
+### 5) Auditorï¿½a GxP-friendly (append-only)
+- Tabla `AuditEvent` para registrar eventos relevantes (actor, acciï¿½n, entidad, before/after/metadata).
+- Se incorporï¿½ endurecimiento para bloquear `UPDATE/DELETE` y mantener la auditorï¿½a como **append-only**.
+- Se expuso un read-side de auditorï¿½a con filtros y paginaciï¿½n para navegaciï¿½n operativa.
 
-### 6) Administración (multirol)
+### 6) Administraciï¿½n (multirol)
 - Endpoints protegidos para:
   - Listar permisos.
   - Listar/crear roles.
@@ -1402,108 +1402,108 @@ SaaS **multi-tenant** con **single DB** (row-level `tenantId`), backend Node.js/
   - OpenAPI JSON en `/api/v1/openapi.json`.
   - Bearer auth documentado en `components.securitySchemes`.
 
-### 8) Conectividad y ergonomía local
-- Se incorporó `docker-compose.yml` para Postgres local.
-- Se ajustó CORS para tolerar `localhost` y `127.0.0.1` (mitiga problemas típicos IPv6/localhost en Windows).
-- El frontend se alineó para usar `127.0.0.1` como default de API/WS en desarrollo.
+### 8) Conectividad y ergonomï¿½a local
+- Se incorporï¿½ `docker-compose.yml` para Postgres local.
+- Se ajustï¿½ CORS para tolerar `localhost` y `127.0.0.1` (mitiga problemas tï¿½picos IPv6/localhost en Windows).
+- El frontend se alineï¿½ para usar `127.0.0.1` como default de API/WS en desarrollo.
 
 ## Estado actual del MVP
-- Backend: endpoints operativos para auth, catálogo/búsqueda, productos, batches, stock, warehouses/locations, customers, sales orders, admin, audit, y read-sides de reportes.
-- Frontend: UI operable para validación (home/login, administración, auditoría, reportes), conexión realtime, y dashboard de vencimientos.
+- Backend: endpoints operativos para auth, catï¿½logo/bï¿½squeda, productos, batches, stock, warehouses/locations, customers, sales orders, admin, audit, y read-sides de reportes.
+- Frontend: UI operable para validaciï¿½n (home/login, administraciï¿½n, auditorï¿½a, reportes), conexiï¿½n realtime, y dashboard de vencimientos.
 
 ## Reportes (Phase 1)
-Se incorporaron endpoints read-only de reportes para acelerar dashboards y pantallas operativas sin exigir múltiples llamadas y joins en el frontend.
+Se incorporaron endpoints read-only de reportes para acelerar dashboards y pantallas operativas sin exigir mï¿½ltiples llamadas y joins en el frontend.
 - Ventas: resumen diario y top productos.
-- Stock: balances “expanded” (con joins a warehouse/location/product/batch) y movimientos “expanded” (con metadata de ubicaciones).
-- Vencimientos: read-side de alertas por lote con semáforo (EXPIRED/RED/YELLOW/GREEN) y soporte de FEFO.
+- Stock: balances ï¿½expandedï¿½ (con joins a warehouse/location/product/batch) y movimientos ï¿½expandedï¿½ (con metadata de ubicaciones).
+- Vencimientos: read-side de alertas por lote con semï¿½foro (EXPIRED/RED/YELLOW/GREEN) y soporte de FEFO.
 
-## Vencimientos (expiry) + FEFO (operación segura)
-- Se incorporó control de vencimientos por lote (`Batch.expiresAt`) con semáforo de alertas (cálculo por inicio de día UTC).
+## Vencimientos (expiry) + FEFO (operaciï¿½n segura)
+- Se incorporï¿½ control de vencimientos por lote (`Batch.expiresAt`) con semï¿½foro de alertas (cï¿½lculo por inicio de dï¿½a UTC).
 - Se agregaron endpoints:
-  - `GET /api/v1/stock/expiry/summary` (alertas + paginación + filtros).
-  - `GET /api/v1/stock/fefo-suggestions` (sugerencias FEFO por ubicación o warehouse).
+  - `GET /api/v1/stock/expiry/summary` (alertas + paginaciï¿½n + filtros).
+  - `GET /api/v1/stock/fefo-suggestions` (sugerencias FEFO por ubicaciï¿½n o warehouse).
 - Reglas de negocio (bloqueos):
-  - Se bloquean movimientos de stock que reduzcan cantidad (`OUT/TRANSFER/ADJUSTMENT negativo`) si el lote está vencido.
-  - Se bloquea fulfillment de ventas si el lote explícito está vencido.
-  - Se registra auditoría `stock.expiry.blocked` cuando aplica.
+  - Se bloquean movimientos de stock que reduzcan cantidad (`OUT/TRANSFER/ADJUSTMENT negativo`) si el lote estï¿½ vencido.
+  - Se bloquea fulfillment de ventas si el lote explï¿½cito estï¿½ vencido.
+  - Se registra auditorï¿½a `stock.expiry.blocked` cuando aplica.
 - FEFO auto-pick en fulfillment:
-  - Si una línea viene con `batchId: null`, el backend intenta auto-seleccionar (FEFO) un lote no vencido con stock suficiente en `fromLocationId`.
+  - Si una lï¿½nea viene con `batchId: null`, el backend intenta auto-seleccionar (FEFO) un lote no vencido con stock suficiente en `fromLocationId`.
 
-## Branding “pre-login” por dominio
-- Para dominios por tenant, se habilitó cargar branding sin sesión (logo/colores/tema) en base al `Host`.
+## Branding ï¿½pre-loginï¿½ por dominio
+- Para dominios por tenant, se habilitï¿½ cargar branding sin sesiï¿½n (logo/colores/tema) en base al `Host`.
   - Endpoint: `GET /api/v1/public/tenant/branding`.
   - El frontend lo usa para pintar la pantalla de login con el logo/nombre del tenant.
 
 ## Handoff para UI completa
-- Se dejó `referencias_para_claude.md` con el mapa de pantallas + endpoints + consideraciones multi-tenant, para acelerar la construcción de interfaces visuales.
+- Se dejï¿½ `referencias_para_claude.md` con el mapa de pantallas + endpoints + consideraciones multi-tenant, para acelerar la construcciï¿½n de interfaces visuales.
 
 ## Tenant Branding (logos + colores + tema)
-- Se decidió usar **object storage S3-compatible** para logos (y futuros adjuntos/exportaciones), evitando acoplarse a AWS.
+- Se decidiï¿½ usar **object storage S3-compatible** para logos (y futuros adjuntos/exportaciones), evitando acoplarse a AWS.
 - Flujo: el backend genera **presigned URL** (PUT) y el frontend sube directo al storage; luego se guarda `logoUrl` en `Tenant`.
-- Los logos pueden ser **públicos** (URL directa) usando `S3_PUBLIC_BASE_URL`.
-- Para dev/local se añadió soporte de MinIO en `docker-compose.yml` (si Docker está disponible).
+- Los logos pueden ser **pï¿½blicos** (URL directa) usando `S3_PUBLIC_BASE_URL`.
+- Para dev/local se aï¿½adiï¿½ soporte de MinIO en `docker-compose.yml` (si Docker estï¿½ disponible).
 
 ## Branding por tenant + tema (Steps 3 y 4)
-- Se añadieron campos de branding al modelo `Tenant`:
+- Se aï¿½adieron campos de branding al modelo `Tenant`:
   - `logoUrl`, `brandPrimary`, `brandSecondary`, `brandTertiary`, `defaultTheme`.
-- Se implementó soporte de upload de logo vía S3-compatible usando URL presignada (flujo: `POST presign` ? `PUT uploadUrl` ? `PUT branding`).
+- Se implementï¿½ soporte de upload de logo vï¿½a S3-compatible usando URL presignada (flujo: `POST presign` ? `PUT uploadUrl` ? `PUT branding`).
 - El frontend carga branding del tenant y aplica variables CSS (`--pf-primary/secondary/tertiary`) para que el tema sea configurable.
-- Se habilitó modo oscuro/claro con `darkMode: 'class'` y un toggle persistido en `localStorage`, con fallback al `defaultTheme` del tenant.
+- Se habilitï¿½ modo oscuro/claro con `darkMode: 'class'` y un toggle persistido en `localStorage`, con fallback al `defaultTheme` del tenant.
 
 ## Rutas reales (Step 5)
-- Se migró el panel de Administración a rutas reales sin cambiar la UX base:
+- Se migrï¿½ el panel de Administraciï¿½n a rutas reales sin cambiar la UX base:
   - Home: `/`
   - Admin: `/admin/:tab` (roles/users/permissions/audit/reports/branding)
 
 ## Provisioning real (Platform ? Tenant)
-- Se incorporó un flujo para que un usuario “platform admin” cree tenants desde la plataforma:
-  - Crea `Tenant` + módulos default + rol `TENANT_ADMIN` + usuario admin inicial.
-  - Modela “sucursales” iniciales como `Warehouse` (`BR-01..`) con `BIN-01`.
-- Se añadió `branchLimit` en `Tenant` como base de monetización por cantidad de sucursales.
+- Se incorporï¿½ un flujo para que un usuario ï¿½platform adminï¿½ cree tenants desde la plataforma:
+  - Crea `Tenant` + mï¿½dulos default + rol `TENANT_ADMIN` + usuario admin inicial.
+  - Modela ï¿½sucursalesï¿½ iniciales como `Warehouse` (`BR-01..`) con `BIN-01`.
+- Se aï¿½adiï¿½ `branchLimit` en `Tenant` como base de monetizaciï¿½n por cantidad de sucursales.
 
 ## Dominios por tenant (futuro habilitado, seguro)
-- Se añadió el modelo `TenantDomain` para mapear `domain -> tenantId`.
+- Se aï¿½adiï¿½ el modelo `TenantDomain` para mapear `domain -> tenantId`.
 - Login por `Host`:
   - El backend puede inferir el tenant en `/auth/login` por `Host`/`X-Forwarded-Host`.
   - Para seguridad, solo se aceptan dominios **verificados**.
-  - Si un email existe en múltiples tenants y no hay dominio resoluble, el login responde conflicto (evita seleccionar tenant incorrecto).
+  - Si un email existe en mï¿½ltiples tenants y no hay dominio resoluble, el login responde conflicto (evita seleccionar tenant incorrecto).
 
-## Verificación de dominio (base HTTP-file)
-- Para habilitar dominios de clientes de forma controlada, se preparó un mecanismo de verificación por token:
+## Verificaciï¿½n de dominio (base HTTP-file)
+- Para habilitar dominios de clientes de forma controlada, se preparï¿½ un mecanismo de verificaciï¿½n por token:
   - La plataforma registra un dominio y genera token temporal.
-  - El backend expone el token por `/.well-known/pharmaflow-domain-verification` (según `Host`).
-  - La plataforma puede verificar automáticamente (server-side) y marcar `verifiedAt`.
+  - El backend expone el token por `/.well-known/pharmaflow-domain-verification` (segï¿½n `Host`).
+  - La plataforma puede verificar automï¿½ticamente (server-side) y marcar `verifiedAt`.
 
-## Ergonomía de entorno (dev)
-- Se ajustó la validación de variables de entorno para que S3 sea verdaderamente opcional:
-  - Valores vacíos se tratan como “no configurado” (evita bloquear el arranque del backend).
-- En el frontend, se favoreció “same-origin” para facilitar pruebas con dominios via `hosts` usando el proxy de Vite.
+## Ergonomï¿½a de entorno (dev)
+- Se ajustï¿½ la validaciï¿½n de variables de entorno para que S3 sea verdaderamente opcional:
+  - Valores vacï¿½os se tratan como ï¿½no configuradoï¿½ (evita bloquear el arranque del backend).
+- En el frontend, se favoreciï¿½ ï¿½same-originï¿½ para facilitar pruebas con dominios via `hosts` usando el proxy de Vite.
 
-## Próximos pasos sugeridos (roadmap corto)
-- Completar contratos OpenAPI para todas las rutas (hoy Admin/Audit están más completos).
-- Agregar read-sides/reportes (agregaciones) típicos: ventas por período, kardex, stock por almacén/ubicación, top productos/clientes, etc.
-- Exportaciones (CSV) y/o endpoints de descarga para auditoría/reportes (si se necesita).
+## Prï¿½ximos pasos sugeridos (roadmap corto)
+- Completar contratos OpenAPI para todas las rutas (hoy Admin/Audit estï¿½n mï¿½s completos).
+- Agregar read-sides/reportes (agregaciones) tï¿½picos: ventas por perï¿½odo, kardex, stock por almacï¿½n/ubicaciï¿½n, top productos/clientes, etc.
+- Exportaciones (CSV) y/o endpoints de descarga para auditorï¿½a/reportes (si se necesita).
 
 ---
 
-## **[12 Mar 2026] Stock: Movimientos realizados por presentación + Picking PDF (SOL + logo)**
+## **[12 Mar 2026] Stock: Movimientos realizados por presentaciï¿½n + Picking PDF (SOL + logo)**
 
-### Stock — Movimientos realizados (`/stock/completed-movements`)
-- Se ajustó la UI para mostrar **Cantidad** en base a **presentación** (ej. cajas) en la tabla y en el modal de detalle.
-- Backend: el listado agrega `totalQuantityUnits` + `totalQuantityPresentations` para soportar el cálculo sin perder la unidad base.
+### Stock ï¿½ Movimientos realizados (`/stock/completed-movements`)
+- Se ajustï¿½ la UI para mostrar **Cantidad** en base a **presentaciï¿½n** (ej. cajas) en la tabla y en el modal de detalle.
+- Backend: el listado agrega `totalQuantityUnits` + `totalQuantityPresentations` para soportar el cï¿½lculo sin perder la unidad base.
 
-### Stock — Picking PDF (export)
-- El endpoint de picking ahora incluye `meta.requestCode` y cantidades por presentación (`quantityPresentations`, `unitsPerPresentation`) en ítems solicitados y líneas enviadas.
+### Stock ï¿½ Picking PDF (export)
+- El endpoint de picking ahora incluye `meta.requestCode` y cantidades por presentaciï¿½n (`quantityPresentations`, `unitsPerPresentation`) en ï¿½tems solicitados y lï¿½neas enviadas.
 - El PDF de picking muestra `Solicitud: SOL...` en el encabezado y renderiza el **logo del tenant** (best-effort en B/N) a la derecha.
 - Fix: el picking ya no falla si `requestedBy` no es UUID (en ese caso se usa el string directo como nombre).
 
-## **[05 Mar 2026] Stock: códigos SOL en solicitudes + Notificaciones persistentes (campana)**
+## **[05 Mar 2026] Stock: cï¿½digos SOL en solicitudes + Notificaciones persistentes (campana)**
 
-### Stock — Solicitudes con código `SOLYY####`
+### Stock ï¿½ Solicitudes con cï¿½digo `SOLYY####`
 - Se agregaron campos `StockMovementRequest.code`, `codeYear`, `codeSeq`.
-- Se implementó secuenciación por `tenantId + año` usando `TenantSequence` (clave `SOL`).
-- Migración incluye backfill para solicitudes existentes y crea índices/unique (`tenantId + code`).
-- Frontend: se muestra `code` en pantallas de movimientos, recepciones y atención masiva.
+- Se implementï¿½ secuenciaciï¿½n por `tenantId + aï¿½o` usando `TenantSequence` (clave `SOL`).
+- Migraciï¿½n incluye backfill para solicitudes existentes y crea ï¿½ndices/unique (`tenantId + code`).
+- Frontend: se muestra `code` en pantallas de movimientos, recepciones y atenciï¿½n masiva.
 
 ### Notificaciones persistentes (campana)
 - Backend: nueva tabla `Notification` y `User.notificationsLastReadAt`.
@@ -1511,216 +1511,216 @@ Se incorporaron endpoints read-only de reportes para acelerar dashboards y panta
   - `GET /api/v1/notifications`
   - `POST /api/v1/notifications/mark-all-read`
   - `POST /api/v1/notifications/send-bulk-transfer` (utilitario)
-- Inserción de notificaciones “best-effort” (try/catch) para no romper flujos principales (stock/ventas).
-- Frontend: `NotificationsProvider` carga desde API y persiste “marcar todo leído”; sockets quedan para toast/sonido + refresco.
+- Inserciï¿½n de notificaciones ï¿½best-effortï¿½ (try/catch) para no romper flujos principales (stock/ventas).
+- Frontend: `NotificationsProvider` carga desde API y persiste ï¿½marcar todo leï¿½doï¿½; sockets quedan para toast/sonido + refresco.
 
-### Stock — Buscador unificado (mismo campo)
-- Se unificó el patrón de búsqueda client-side en pantallas operativas de Stock para que el usuario pueda buscar por cualquier texto relevante (código, producto, lote, origen/destino, solicitante, etc.) desde un único campo.
+### Stock ï¿½ Buscador unificado (mismo campo)
+- Se unificï¿½ el patrï¿½n de bï¿½squeda client-side en pantallas operativas de Stock para que el usuario pueda buscar por cualquier texto relevante (cï¿½digo, producto, lote, origen/destino, solicitante, etc.) desde un ï¿½nico campo.
 - Cobertura en UI (Stock): Solicitudes, Atender masivo, Recepciones/Devoluciones, Movimientos y Movimientos realizados.
 
-### Stock — Vista "Trazabilidad de solicitudes" (UI)
-- Nueva vista para revisar el estado de una solicitud de movimiento y su avance: **creada**, **atendida (parcial)**, **envíos** y **recepción**.
-- Incluye modal de detalle con métricas por ítem (solicitado / enviado / pendiente) respetando **presentación** (ej. caja vs unidad) y estado de envíos (pendiente de recepción / recibido / devuelto).
-- Se mejoró la ergonomía de modales con scroll vertical interno para soportar contenido largo sin cortar acciones/título.
+### Stock ï¿½ Vista "Trazabilidad de solicitudes" (UI)
+- Nueva vista para revisar el estado de una solicitud de movimiento y su avance: **creada**, **atendida (parcial)**, **envï¿½os** y **recepciï¿½n**.
+- Incluye modal de detalle con mï¿½tricas por ï¿½tem (solicitado / enviado / pendiente) respetando **presentaciï¿½n** (ej. caja vs unidad) y estado de envï¿½os (pendiente de recepciï¿½n / recibido / devuelto).
+- Se mejorï¿½ la ergonomï¿½a de modales con scroll vertical interno para soportar contenido largo sin cortar acciones/tï¿½tulo.
 
-### Operación / despliegue
-- Requiere aplicar migraciones Prisma antes de ejecutar la nueva versión (en local y producción) para evitar errores por columnas faltantes.
+### Operaciï¿½n / despliegue
+- Requiere aplicar migraciones Prisma antes de ejecutar la nueva versiï¿½n (en local y producciï¿½n) para evitar errores por columnas faltantes.
 
 ## **[20 Feb 2026] Ventas: pagos parciales + Lotes: gobernanza + UX en detalle de producto**
 
 ### Ventas: Cuentas por cobrar (Pago TOTAL vs PARCIAL)
-- Se incorporó soporte de **pago total o parcial** en el flujo de cobros.
-- Persistencia: nuevo acumulador `SalesOrder.paidAmount` (migración Prisma) para reflejar pagos parciales.
-- Regla de negocio: `paidAt` se setea **solo** cuando la orden queda totalmente pagada; el evento realtime `sales.order.paid` se emite únicamente al completarse el total.
+- Se incorporï¿½ soporte de **pago total o parcial** en el flujo de cobros.
+- Persistencia: nuevo acumulador `SalesOrder.paidAmount` (migraciï¿½n Prisma) para reflejar pagos parciales.
+- Regla de negocio: `paidAt` se setea **solo** cuando la orden queda totalmente pagada; el evento realtime `sales.order.paid` se emite ï¿½nicamente al completarse el total.
 - Frontend:
   - Modal de pago pregunta **TOTAL/PARCIAL**; parcial requiere monto.
   - Tabla de cobros muestra **Pagado / Debe** e indicador de pago parcial.
 
 ### Lotes (Batches): reglas + permisos
-- Catálogo (no laboratorio): el `batchNumber` **ya no se autogenera**; el usuario debe ingresarlo al crear un lote.
-- Laboratorio: cuando se generan lotes desde producción, el `batchNumber` puede quedar vacío y el backend lo autogenera (si aplica), manteniéndolo **editable**.
-- Se reforzó unicidad: el código de lote es único por producto (`tenantId + productId + batchNumber`).
+- Catï¿½logo (no laboratorio): el `batchNumber` **ya no se autogenera**; el usuario debe ingresarlo al crear un lote.
+- Laboratorio: cuando se generan lotes desde producciï¿½n, el `batchNumber` puede quedar vacï¿½o y el backend lo autogenera (si aplica), manteniï¿½ndolo **editable**.
+- Se reforzï¿½ unicidad: el cï¿½digo de lote es ï¿½nico por producto (`tenantId + productId + batchNumber`).
 - Seguridad: **solo el creador** del lote puede editar/eliminar metadata; el backend expone `canManage` para habilitar/deshabilitar acciones en UI.
 
-### Catálogo: detalle de producto (lotes)
-- La lista de lotes muestra también la **presentación** asociada.
-- La edición permite cambiar `presentationId` del lote y ajustar cantidad por ubicación usando movimientos `ADJUSTMENT` (delta hacia el total deseado).
+### Catï¿½logo: detalle de producto (lotes)
+- La lista de lotes muestra tambiï¿½n la **presentaciï¿½n** asociada.
+- La ediciï¿½n permite cambiar `presentationId` del lote y ajustar cantidad por ubicaciï¿½n usando movimientos `ADJUSTMENT` (delta hacia el total deseado).
 
-### Operación / despliegue
-- Se verificó que el despliegue contemple aplicar migraciones Prisma (necesario para cambios como `paidAmount`).
+### Operaciï¿½n / despliegue
+- Se verificï¿½ que el despliegue contemple aplicar migraciones Prisma (necesario para cambios como `paidAmount`).
 
-## **[12 Feb 2026] Laboratorio: módulo completo + RBAC provisioning + fix roles de usuario**
+## **[12 Feb 2026] Laboratorio: mï¿½dulo completo + RBAC provisioning + fix roles de usuario**
 
-### Módulo Laboratorio (UI completa)
-- Se integró el módulo completo de **Laboratorio** en el frontend (rutas `/laboratory/*` + navegación).
+### Mï¿½dulo Laboratorio (UI completa)
+- Se integrï¿½ el mï¿½dulo completo de **Laboratorio** en el frontend (rutas `/laboratory/*` + navegaciï¿½n).
 - Acceso controlado por permisos existentes: lectura por `stock:read` y acciones de escritura por `stock:manage`.
 
-### Backend: habilitación por módulo + compatibilidad Prisma
-- Se habilitó el módulo `LABORATORY` a nivel tenant (guard por módulo) y se incluyó como módulo default al crear nuevos tenants.
+### Backend: habilitaciï¿½n por mï¿½dulo + compatibilidad Prisma
+- Se habilitï¿½ el mï¿½dulo `LABORATORY` a nivel tenant (guard por mï¿½dulo) y se incluyï¿½ como mï¿½dulo default al crear nuevos tenants.
 - Se corrigieron inconsistencias con el schema actual de Prisma en rutas de laboratorio:
   - Eliminado uso de `Location.isDefault` (no existe en el modelo).
-  - Movimientos de insumos usan `fromLocationId/toLocationId` (en vez de `locationId`) y se apoyan en el service transaccional para numeración/balances.
+  - Movimientos de insumos usan `fromLocationId/toLocationId` (en vez de `locationId`) y se apoyan en el service transaccional para numeraciï¿½n/balances.
 
 ### RBAC: roles del sistema por tenant (incluye nuevos roles)
-- Se refactorizó el provisioning para soportar **provisión por tenant** y reutilizarlo durante la creación de tenants (transacción segura).
-- Se aseguraron roles/módulos para tenants existentes y nuevos, incluyendo:
+- Se refactorizï¿½ el provisioning para soportar **provisiï¿½n por tenant** y reutilizarlo durante la creaciï¿½n de tenants (transacciï¿½n segura).
+- Se aseguraron roles/mï¿½dulos para tenants existentes y nuevos, incluyendo:
   - `BRANCH_ADMIN` y `BRANCH_SELLER` (sucursal)
   - `LABORATORIO` (laboratorio)
 
 ### Admin: reemplazo de roles de usuario
-- Fix del endpoint `PUT /api/v1/admin/users/:id/roles` que devolvía `500` por desalineación con el schema de respuesta.
+- Fix del endpoint `PUT /api/v1/admin/users/:id/roles` que devolvï¿½a `500` por desalineaciï¿½n con el schema de respuesta.
 - La respuesta ahora vuelve a un shape consistente para el listado de usuarios (incluye `roleIds` y `roles` en formato plano).
 
-## **[10 Feb 2026] Stock: Envío y recepción de solicitudes (SENT ? FULFILLED)**
+## **[10 Feb 2026] Stock: Envï¿½o y recepciï¿½n de solicitudes (SENT ? FULFILLED)**
 
 ### Estado intermedio `SENT`
-- Se agregó el estado `SENT` para representar solicitudes **enviadas** pero aún **no recepcionadas** en destino.
+- Se agregï¿½ el estado `SENT` para representar solicitudes **enviadas** pero aï¿½n **no recepcionadas** en destino.
 
 ### Backend (rutas + trazabilidad)
-- `POST /api/v1/stock/movement-requests/bulk-fulfill` genera el **envío** creando movimientos `OUT` asociados a la solicitud (`referenceType: MOVEMENT_REQUEST`, `referenceId = requestId`) y marca la solicitud como `SENT`.
-- `POST /api/v1/stock/movement-requests/:id/receive` confirma la **recepción**: crea movimientos `IN` hacia el `toLocationId` de los `OUT` enviados, marca la solicitud como `FULFILLED` y setea `confirmedAt/confirmedBy`.
-- `GET /api/v1/stock/movement-requests` se amplió para exponer:
-  - `originWarehouse` (derivado desde `OUT.fromLocationId ? Location ? Warehouse`, que representa el origen real del envío)
+- `POST /api/v1/stock/movement-requests/bulk-fulfill` genera el **envï¿½o** creando movimientos `OUT` asociados a la solicitud (`referenceType: MOVEMENT_REQUEST`, `referenceId = requestId`) y marca la solicitud como `SENT`.
+- `POST /api/v1/stock/movement-requests/:id/receive` confirma la **recepciï¿½n**: crea movimientos `IN` hacia el `toLocationId` de los `OUT` enviados, marca la solicitud como `FULFILLED` y setea `confirmedAt/confirmedBy`.
+- `GET /api/v1/stock/movement-requests` se ampliï¿½ para exponer:
+  - `originWarehouse` (derivado desde `OUT.fromLocationId ? Location ? Warehouse`, que representa el origen real del envï¿½o)
   - `fulfilledByName` / `confirmedByName`
   - `movements[]` con detalle por producto/lote/vencimiento y `fromLocation`
-- Se agregó soporte de logs opcionales para depuración: `DEBUG_STOCK_MOVEMENT_REQUESTS=1`.
-- Fix en “Movimientos realizados” (`/stock/completed-movements`): el almacén de origen se deriva del último movimiento `OUT` (el último movimiento global puede ser un `IN` de recepción con `fromLocationId=null`).
+- Se agregï¿½ soporte de logs opcionales para depuraciï¿½n: `DEBUG_STOCK_MOVEMENT_REQUESTS=1`.
+- Fix en ï¿½Movimientos realizadosï¿½ (`/stock/completed-movements`): el almacï¿½n de origen se deriva del ï¿½ltimo movimiento `OUT` (el ï¿½ltimo movimiento global puede ser un `IN` de recepciï¿½n con `fromLocationId=null`).
 
 ### Frontend (Recepciones)
-- La pantalla `/stock/returns` ahora incluye pestaña **Recepciones** (solicitudes `SENT`) y muestra **origen real** + **persona que envía**, además del detalle por lote/vencimiento.
-- Se ajustó el ordenamiento para mostrar lo más reciente primero en tablas relacionadas a solicitudes/recepciones.
+- La pantalla `/stock/returns` ahora incluye pestaï¿½a **Recepciones** (solicitudes `SENT`) y muestra **origen real** + **persona que envï¿½a**, ademï¿½s del detalle por lote/vencimiento.
+- Se ajustï¿½ el ordenamiento para mostrar lo mï¿½s reciente primero en tablas relacionadas a solicitudes/recepciones.
 
 ## **[02 Feb 2026] Stock: Atender solicitudes + Reportes OPS (flujos y trazabilidad)**
 
-### Operación: Atender solicitudes (1 solicitud, múltiples ítems)
-- Se consolidó el flujo para atender **una** solicitud de movimiento con múltiples ítems (con autopick FEFO y soporte de atención parcial).
-- Se incorporó documentación operativa (PDF):
+### Operaciï¿½n: Atender solicitudes (1 solicitud, mï¿½ltiples ï¿½tems)
+- Se consolidï¿½ el flujo para atender **una** solicitud de movimiento con mï¿½ltiples ï¿½tems (con autopick FEFO y soporte de atenciï¿½n parcial).
+- Se incorporï¿½ documentaciï¿½n operativa (PDF):
   - Picking PDF.
-  - Rótulo editable (PDF).
+  - Rï¿½tulo editable (PDF).
 
 ### Reportes > Stock > OPS: flujos completados + tiempo promedio + trazabilidad
 - Se ampliaron los reportes de OPS para solicitudes de movimiento:
-  - **Flujos** (origen ? destino) de solicitudes atendidas y **tiempo promedio de atención** (`fulfilledAt - createdAt`).
-  - **Listado** de solicitudes atendidas con métricas (tiempo, ítems, cantidades, movimientos) y acceso a drill-down.
+  - **Flujos** (origen ? destino) de solicitudes atendidas y **tiempo promedio de atenciï¿½n** (`fulfilledAt - createdAt`).
+  - **Listado** de solicitudes atendidas con mï¿½tricas (tiempo, ï¿½tems, cantidades, movimientos) y acceso a drill-down.
   - **Trazabilidad** por solicitud: comparar **lo solicitado** vs **lo enviado** (movimientos/picking real).
 - UX menor:
   - Filtro client-side en la lista de atendidas.
-  - Botón "Exportar picking (PDF)" dentro del modal de trazabilidad.
+  - Botï¿½n "Exportar picking (PDF)" dentro del modal de trazabilidad.
 
 ### Endpoints (read-only)
 - `GET /api/v1/reports/stock/movement-requests/flows`
 - `GET /api/v1/reports/stock/movement-requests/fulfilled`
 - `GET /api/v1/reports/stock/movement-requests/:id/trace`
 
-## **[14 Ene 2026] Módulo Entregas + cierre de venta por reservas**
+## **[14 Ene 2026] Mï¿½dulo Entregas + cierre de venta por reservas**
 
 ### Entregas (UI)
-- Se agregó la pantalla **Entregas** en Ventas (`/sales/deliveries`) con lista de pendientes/entregadas.
-- Se muestra **fecha relativa** ("en X días" / "hoy" / "ayer" / "hace X días"), lugar de entrega y acceso a Maps.
+- Se agregï¿½ la pantalla **Entregas** en Ventas (`/sales/deliveries`) con lista de pendientes/entregadas.
+- Se muestra **fecha relativa** ("en X dï¿½as" / "hoy" / "ayer" / "hace X dï¿½as"), lugar de entrega y acceso a Maps.
 - Acciones:
   - **Ver OV** (navega al detalle de la orden).
   - **Marcar entregado**.
 
 ### Backend: listar entregas + marcar entregado
 - Nuevo read-side: `GET /api/v1/sales/deliveries` (pendientes = `DRAFT|CONFIRMED`, entregadas = `FULFILLED`).
-- Nueva acción: `POST /api/v1/sales/orders/:id/deliver`.
+- Nueva acciï¿½n: `POST /api/v1/sales/orders/:id/deliver`.
   - Si la orden tiene `SalesOrderReservation`, se consume stock desde los balances reservados: decrementa `quantity` y `reservedQuantity`, borra reservas y crea `StockMovement` `OUT`.
-  - Si no hay reservas, permite fallback al flujo clásico (requiere `fromLocationId`, incluye FEFO + validación de lote vencido).
-  - Emite eventos realtime (`sales.order.delivered`, `stock.movement.created`, `stock.balance.changed`) y registra auditoría.
+  - Si no hay reservas, permite fallback al flujo clï¿½sico (requiere `fromLocationId`, incluye FEFO + validaciï¿½n de lote vencido).
+  - Emite eventos realtime (`sales.order.delivered`, `stock.movement.created`, `stock.balance.changed`) y registra auditorï¿½a.
 
-### Ajuste de flujo cotización ? orden
-- Al procesar una cotización, la orden resultante se crea en estado `CONFIRMED` para que quede lista como "pendiente de entrega".
+### Ajuste de flujo cotizaciï¿½n ? orden
+- Al procesar una cotizaciï¿½n, la orden resultante se crea en estado `CONFIRMED` para que quede lista como "pendiente de entrega".
 
 ### Docs
-- Se actualizó `API_REFERENCE.md` para incluir los endpoints de Entregas y la acción de entrega.
+- Se actualizï¿½ `API_REFERENCE.md` para incluir los endpoints de Entregas y la acciï¿½n de entrega.
 
 ---
 
-## **[14 Ene 2026] Productos: Presentación estructurada + SKU automático**
+## **[14 Ene 2026] Productos: Presentaciï¿½n estructurada + SKU automï¿½tico**
 
-### Presentación = envoltorio + cantidad + formato
-- Se agregó al modelo de producto una presentación estructurada:
+### Presentaciï¿½n = envoltorio + cantidad + formato
+- Se agregï¿½ al modelo de producto una presentaciï¿½n estructurada:
   - `presentationWrapper` (ej. `caja`, `frasco`)
-  - `presentationQuantity` (cantidad numérica)
+  - `presentationQuantity` (cantidad numï¿½rica)
   - `presentationFormat` (ej. `comprimidos`, `vial`)
-- La UI de creación/edición se ajustó para capturar estos 3 valores y mostrar una vista previa tipo "Caja de 250 comprimidos".
+- La UI de creaciï¿½n/ediciï¿½n se ajustï¿½ para capturar estos 3 valores y mostrar una vista previa tipo "Caja de 250 comprimidos".
 
-### SKU automático (frontend)
-- Al crear producto, el SKU se genera automáticamente combinando nombre + wrapper + cantidad + formato.
-- Si el usuario edita el SKU manualmente, se desactiva la autogeneración para no pisar cambios.
+### SKU automï¿½tico (frontend)
+- Al crear producto, el SKU se genera automï¿½ticamente combinando nombre + wrapper + cantidad + formato.
+- Si el usuario edita el SKU manualmente, se desactiva la autogeneraciï¿½n para no pisar cambios.
 
 ### Seed actualizado
 - Seed principal: `backend/prisma/seed.ts` (se ejecuta con `npm --prefix backend run seed`).
-- Incluye ejemplos con presentación (Atrovastatina, Valganciclovir, Omeprazol) y mantiene idempotencia via `upsert`.
+- Incluye ejemplos con presentaciï¿½n (Atrovastatina, Valganciclovir, Omeprazol) y mantiene idempotencia via `upsert`.
 
 ### Docker (backend)
 - El backend corre migrations con `prisma migrate deploy` al iniciar.
-- El seed se puede ejecutar al inicio seteando `RUN_SEED=1` (o dejándolo apagado para producción).
+- El seed se puede ejecutar al inicio seteando `RUN_SEED=1` (o dejï¿½ndolo apagado para producciï¿½n).
 
-## **[13 Ene 2026] Cotizaciones persistentes + lugar de entrega + órdenes solo desde cotización**
+## **[13 Ene 2026] Cotizaciones persistentes + lugar de entrega + ï¿½rdenes solo desde cotizaciï¿½n**
 
 ### Cotizaciones (Quotes) como origen obligatorio
-- Se incorporó el flujo **cotización ? procesar ? orden** como regla de negocio.
+- Se incorporï¿½ el flujo **cotizaciï¿½n ? procesar ? orden** como regla de negocio.
 - Backend:
-  - Se agregó el modelo de **cotización** con correlativo `COT-YYYY####` generado en backend al guardar.
-  - Se agregó estado de cotización: `CREATED` / `PROCESSED`.
-  - Al procesar una cotización, se crea una orden y la cotización queda **read-only**.
-  - Se bloqueó la creación directa de órdenes (`POST /api/v1/sales/orders` responde 400) para forzar el origen en cotización.
+  - Se agregï¿½ el modelo de **cotizaciï¿½n** con correlativo `COT-YYYY####` generado en backend al guardar.
+  - Se agregï¿½ estado de cotizaciï¿½n: `CREATED` / `PROCESSED`.
+  - Al procesar una cotizaciï¿½n, se crea una orden y la cotizaciï¿½n queda **read-only**.
+  - Se bloqueï¿½ la creaciï¿½n directa de ï¿½rdenes (`POST /api/v1/sales/orders` responde 400) para forzar el origen en cotizaciï¿½n.
 
 ### Lugar de entrega (con mapa)
-- Se añadieron campos de entrega en cotización:
+- Se aï¿½adieron campos de entrega en cotizaciï¿½n:
   - `deliveryCity`, `deliveryZone`, `deliveryAddress`, `deliveryMapsUrl`.
 - UX:
-  - Por defecto toma la ubicación del cliente final.
-  - Permite seleccionar otra ubicación en el mapa (click) y se completa dirección vía reverse geocoding.
+  - Por defecto toma la ubicaciï¿½n del cliente final.
+  - Permite seleccionar otra ubicaciï¿½n en el mapa (click) y se completa direcciï¿½n vï¿½a reverse geocoding.
 
-### Autor y auditoría funcional
-- Se incorporó `quotedBy` (displayName del usuario creador) y se muestra:
+### Autor y auditorï¿½a funcional
+- Se incorporï¿½ `quotedBy` (displayName del usuario creador) y se muestra:
   - en la lista de cotizaciones,
   - en el detalle,
-  - y en el PDF (“Cotizado por”).
+  - y en el PDF (ï¿½Cotizado porï¿½).
 
 ### PDF (robustez)
-- Se corrigieron caracteres extraños/corrupción en PDFs (jsPDF) sanitizando texto a ASCII al escribir.
+- Se corrigieron caracteres extraï¿½os/corrupciï¿½n en PDFs (jsPDF) sanitizando texto a ASCII al escribir.
 
 ### Frontend: UX y pantallas
-- Catálogo vendedor:
-  - Se mantiene el flujo de selección de productos y edición en modal.
-  - Al guardar: se exporta PDF y se muestra feedback con `check.gif` / `dark_check.gif` según tema.
-  - Luego se habilita el CTA verde **“Procesar pedido”** que llama al endpoint de procesamiento de cotización.
+- Catï¿½logo vendedor:
+  - Se mantiene el flujo de selecciï¿½n de productos y ediciï¿½n en modal.
+  - Al guardar: se exporta PDF y se muestra feedback con `check.gif` / `dark_check.gif` segï¿½n tema.
+  - Luego se habilita el CTA verde **ï¿½Procesar pedidoï¿½** que llama al endpoint de procesamiento de cotizaciï¿½n.
 - Ventas:
-  - Cotizaciones: lista con estado + autor; “Editar” deshabilitado si PROCESSED.
-  - Detalle de cotización: muestra estado/autor/lugar de entrega y bloquea edición si PROCESSED.
-  - Órdenes: se removió “Crear Orden” desde UI y se añadió **detalle de orden** para `/sales/orders/:id`.
+  - Cotizaciones: lista con estado + autor; ï¿½Editarï¿½ deshabilitado si PROCESSED.
+  - Detalle de cotizaciï¿½n: muestra estado/autor/lugar de entrega y bloquea ediciï¿½n si PROCESSED.
+  - ï¿½rdenes: se removiï¿½ ï¿½Crear Ordenï¿½ desde UI y se aï¿½adiï¿½ **detalle de orden** para `/sales/orders/:id`.
 
 ---
 
-## **[05 Ene 2026] Operación por existencias (stock por almacén) + mejoras UX**
+## **[05 Ene 2026] Operaciï¿½n por existencias (stock por almacï¿½n) + mejoras UX**
 
 ### Almacenes: ver stock y mover
-- Se ajustó la UI de Almacenes para priorizar el stock real por producto/lote/ubicación.
-- Se agregó acción **"Ver stock"** por almacén para listar existencias usando el reporte `GET /api/v1/reports/stock/balances-expanded?warehouseId=...`.
-- Desde cada registro de stock se habilitó **"Mover"** (TRANSFER) solicitando solo cantidad y destino (almacén/ubicación), tomando el origen desde la existencia seleccionada.
+- Se ajustï¿½ la UI de Almacenes para priorizar el stock real por producto/lote/ubicaciï¿½n.
+- Se agregï¿½ acciï¿½n **"Ver stock"** por almacï¿½n para listar existencias usando el reporte `GET /api/v1/reports/stock/balances-expanded?warehouseId=...`.
+- Desde cada registro de stock se habilitï¿½ **"Mover"** (TRANSFER) solicitando solo cantidad y destino (almacï¿½n/ubicaciï¿½n), tomando el origen desde la existencia seleccionada.
 
-### UX: selects con una sola opción
-- Se agregó auto-selección cuando solo existe una opción disponible (ej. un único producto o un único almacén), evitando que la UI quede bloqueada esperando un `onChange` que nunca ocurrirá.
+### UX: selects con una sola opciï¿½n
+- Se agregï¿½ auto-selecciï¿½n cuando solo existe una opciï¿½n disponible (ej. un ï¿½nico producto o un ï¿½nico almacï¿½n), evitando que la UI quede bloqueada esperando un `onChange` que nunca ocurrirï¿½.
 
 ---
 
-## **[19 Dic 2025] Sistema de Administración Multi-nivel + Gestión de Suscripciones**
+## **[19 Dic 2025] Sistema de Administraciï¿½n Multi-nivel + Gestiï¿½n de Suscripciones**
 
 ### **Contexto**
-Se implementó un sistema completo de administración de dos niveles con gestión de suscripciones para el modelo SaaS:
-- **Platform Admin (Supernovatel)**: Gestiona múltiples tenants desde un panel administrativo central
-- **Tenant Admin (Clientes)**: Gestiona su propio tenant con personalización completa
+Se implementï¿½ un sistema completo de administraciï¿½n de dos niveles con gestiï¿½n de suscripciones para el modelo SaaS:
+- **Platform Admin (Supernovatel)**: Gestiona mï¿½ltiples tenants desde un panel administrativo central
+- **Tenant Admin (Clientes)**: Gestiona su propio tenant con personalizaciï¿½n completa
 
 ### **Backend - Base de Datos y Permisos**
 
 #### Schema Prisma ([backend/prisma/schema.prisma](backend/prisma/schema.prisma))
-- Añadidos campos de gestión de suscripciones en modelo `Tenant`:
+- Aï¿½adidos campos de gestiï¿½n de suscripciones en modelo `Tenant`:
   - `contactName`, `contactEmail`, `contactPhone`: Datos de contacto para notificaciones
-  - `subscriptionExpiresAt`: Fecha de expiración de suscripción (con índice)
-  - `branchLimit`: Cantidad de sucursales contratadas (ya existía)
+  - `subscriptionExpiresAt`: Fecha de expiraciï¿½n de suscripciï¿½n (con ï¿½ndice)
+  - `branchLimit`: Cantidad de sucursales contratadas (ya existï¿½a)
 
 #### Seed Actualizado ([backend/prisma/seed.ts](backend/prisma/seed.ts))
 - **Platform Tenant (Supernovatel)**:
@@ -1728,46 +1728,46 @@ Se implementó un sistema completo de administración de dos niveles con gestión d
   - Rol: `PLATFORM_ADMIN` con TODOS los permisos (incluye `platform:tenants:manage`)
   - Usuarios: `admin@supernovatel.com`, `usuario1@supernovatel.com` / `Admin123!`
   - Dominio: `farmacia.supernovatel.com` (verificado)
-  - Sin fecha de expiración (tenant especial)
+  - Sin fecha de expiraciï¿½n (tenant especial)
 
 - **Demo Tenant**:
   - ID: `00000000-0000-0000-0000-000000000002`
   - Rol: `TENANT_ADMIN` con todos los permisos EXCEPTO `platform:tenants:manage`
   - Usuario: `admin@demo.local` / `Admin123!`
   - Dominio: `demo.localhost`
-  - Suscripción: 5 sucursales, expira en 1 año
+  - Suscripciï¿½n: 5 sucursales, expira en 1 aï¿½o
   - Contacto: Administrador Demo (+591 71111111, admin@demo.local)
 
 #### Endpoints Platform Admin ([backend/src/adapters/http/routes/platform.ts](backend/src/adapters/http/routes/platform.ts))
-- `GET /api/v1/platform/tenants`: Listar todos los tenants con información de suscripción
+- `GET /api/v1/platform/tenants`: Listar todos los tenants con informaciï¿½n de suscripciï¿½n
   - Retorna: name, branchLimit, contactName, contactEmail, contactPhone, subscriptionExpiresAt, domains
   - Solo accesible con permiso `platform:tenants:manage`
 
 - `POST /api/v1/platform/tenants`: Crear nuevo tenant
   - Campos requeridos: name, branchCount, adminEmail, adminPassword
   - Campos de contacto: contactName, contactEmail, contactPhone
-  - Suscripción: subscriptionMonths (calcula expirationDate automáticamente)
+  - Suscripciï¿½n: subscriptionMonths (calcula expirationDate automï¿½ticamente)
   - Opcional: primaryDomain
-  - Crea automáticamente: rol TENANT_ADMIN, usuario admin, warehouses por sucursal
+  - Crea automï¿½ticamente: rol TENANT_ADMIN, usuario admin, warehouses por sucursal
 
 #### Endpoints Tenant Subscription ([backend/src/adapters/http/routes/tenant.ts](backend/src/adapters/http/routes/tenant.ts))
-- `GET /api/v1/tenant/subscription`: Ver información de suscripción propia
+- `GET /api/v1/tenant/subscription`: Ver informaciï¿½n de suscripciï¿½n propia
   - Retorna: branchLimit, activeBranches, subscriptionExpiresAt, status, daysRemaining
   - Status: 'active' (>90d), 'expiring_soon' (=90d), 'expired' (<0d)
   - Accesible por cualquier usuario autenticado del tenant
 
-- `POST /api/v1/tenant/subscription/request-extension`: Solicitar extensión de suscripción
+- `POST /api/v1/tenant/subscription/request-extension`: Solicitar extensiï¿½n de suscripciï¿½n
   - Params: branchLimit (mantener/aumentar/reducir), subscriptionMonths
   - Genera mensaje para WhatsApp + Email al Platform Admin
-  - TODO: Integrar envío real (actualmente retorna preview)
+  - TODO: Integrar envï¿½o real (actualmente retorna preview)
 
 #### Endpoint Auth Me ([backend/src/adapters/http/routes/auth.ts](backend/src/adapters/http/routes/auth.ts))
-- `GET /api/v1/auth/me`: Información completa del usuario autenticado
+- `GET /api/v1/auth/me`: Informaciï¿½n completa del usuario autenticado
   - Retorna: user, tenant, roles[], permissions[], permissionCodes[]
   - Flag: isPlatformAdmin (true si tiene `platform:tenants:manage`)
-  - Usado por frontend para filtrar navegación y permisos
+  - Usado por frontend para filtrar navegaciï¿½n y permisos
 
-### **Frontend - Hooks y Navegación**
+### **Frontend - Hooks y Navegaciï¿½n**
 
 #### Hook de Permisos ([frontend/src/hooks/usePermissions.ts](frontend/src/hooks/usePermissions.ts))
 - Hook `usePermissions()` que consulta `/api/v1/auth/me` con cache de 5 minutos
@@ -1776,85 +1776,85 @@ Se implementó un sistema completo de administración de dos niveles con gestión d
   - Flags: `isPlatformAdmin`, `isTenantAdmin`
   - Helpers: `hasPermission(code)`, `hasAnyPermission(codes[])`, `hasAllPermissions(codes[])`
 
-#### Navegación Filtrada ([frontend/src/hooks/useNavigation.ts](frontend/src/hooks/useNavigation.ts))
-- Navegación dinámica según permisos del usuario:
+#### Navegaciï¿½n Filtrada ([frontend/src/hooks/useNavigation.ts](frontend/src/hooks/useNavigation.ts))
+- Navegaciï¿½n dinï¿½mica segï¿½n permisos del usuario:
   - **Platform Admin**: Solo ve Dashboard + "Plataforma > Tenants"
-  - **Tenant Admin/Users**: Ven módulos según permisos:
-    - Catálogo (si `catalog:read`)
-    - Almacén (si `stock:read`)
+  - **Tenant Admin/Users**: Ven mï¿½dulos segï¿½n permisos:
+    - Catï¿½logo (si `catalog:read`)
+    - Almacï¿½n (si `stock:read`)
     - Ventas (si `sales:order:read`)
     - Reportes (todos)
-    - Sistema: Auditoría (si `audit:read`), Usuarios/Roles (si `admin:users:manage`), Branding (solo Tenant Admin)
+    - Sistema: Auditorï¿½a (si `audit:read`), Usuarios/Roles (si `admin:users:manage`), Branding (solo Tenant Admin)
 
-### **Frontend - Páginas UI**
+### **Frontend - Pï¿½ginas UI**
 
 #### Platform Tenants Page ([frontend/src/pages/platform/TenantsPage.tsx](frontend/src/pages/platform/TenantsPage.tsx))
 - Tabla completa de tenants con columnas:
   - Tenant (nombre + dominio)
-  - Contacto (nombre, email, teléfono)
+  - Contacto (nombre, email, telï¿½fono)
   - Sucursales (branchLimit)
-  - Suscripción (badge de estado + fecha expiración + días restantes)
+  - Suscripciï¿½n (badge de estado + fecha expiraciï¿½n + dï¿½as restantes)
   - Estado (activo/inactivo)
 
 - Modal "Crear Tenant" con form completo:
-  - Información básica: nombre del tenant
-  - Contacto: nombre, email, teléfono (WhatsApp)
-  - Admin inicial: email, contraseña
-  - Suscripción: cantidad sucursales (1-50), duración (3/6/12/24/36 meses)
+  - Informaciï¿½n bï¿½sica: nombre del tenant
+  - Contacto: nombre, email, telï¿½fono (WhatsApp)
+  - Admin inicial: email, contraseï¿½a
+  - Suscripciï¿½n: cantidad sucursales (1-50), duraciï¿½n (3/6/12/24/36 meses)
   - Opcional: dominio principal
 
-- Badges de estado suscripción:
-  - Verde (success): >90 días restantes
-  - Amarillo (warning): 30-90 días restantes
-  - Rojo (danger): <30 días o expirado
+- Badges de estado suscripciï¿½n:
+  - Verde (success): >90 dï¿½as restantes
+  - Amarillo (warning): 30-90 dï¿½as restantes
+  - Rojo (danger): <30 dï¿½as o expirado
 
 #### Dashboard Tenant ([frontend/src/pages/DashboardPage.tsx](frontend/src/pages/DashboardPage.tsx))
-- Widget de suscripción (solo visible para Tenant Admin/Users, NO Platform Admin):
+- Widget de suscripciï¿½n (solo visible para Tenant Admin/Users, NO Platform Admin):
   - Muestra sucursales usadas vs contratadas
   - Badge de estado (activo/por vencer/expirado)
-  - Fecha de expiración + días restantes
-  - Información de contacto de soporte
-  - Botón "Solicitar Extensión" (solo Tenant Admin)
+  - Fecha de expiraciï¿½n + dï¿½as restantes
+  - Informaciï¿½n de contacto de soporte
+  - Botï¿½n "Solicitar Extensiï¿½n" (solo Tenant Admin)
 
-- Modal "Solicitar Extensión":
+- Modal "Solicitar Extensiï¿½n":
   - Selector: cantidad de sucursales (mantener/aumentar/reducir)
 
 ---
 
-## **[22 Dic 2025] Fundaciones V2: numeración operativa + foto de producto + ingreso inicial de lote**
+## **[22 Dic 2025] Fundaciones V2: numeraciï¿½n operativa + foto de producto + ingreso inicial de lote**
 
-### **Numeración operativa (StockMovement)**
-- Se añadió numeración por tenant+año para movimientos de stock:
+### **Numeraciï¿½n operativa (StockMovement)**
+- Se aï¿½adiï¿½ numeraciï¿½n por tenant+aï¿½o para movimientos de stock:
   - Formato: `MSYYYY-N` (ej. `MS2025-251`).
-  - Campos en `StockMovement`: `number`, `numberYear` (único por tenant).
-- Se incorporó `TenantSequence` como contador atómico por `{ tenantId, year, key }`.
-- Se refactorizó la creación de movimientos a un servicio transaccional para centralizar reglas y evitar duplicación.
+  - Campos en `StockMovement`: `number`, `numberYear` (ï¿½nico por tenant).
+- Se incorporï¿½ `TenantSequence` como contador atï¿½mico por `{ tenantId, year, key }`.
+- Se refactorizï¿½ la creaciï¿½n de movimientos a un servicio transaccional para centralizar reglas y evitar duplicaciï¿½n.
 
-### **Catálogo/Productos**
-- Se agregó soporte de foto de producto (`photoUrl`, `photoKey`) en `Product`.
-- Se implementó presign S3-compatible para subir foto de producto (PUT directo al storage) y persistir la URL en `Product`.
-- Se desacopló Catálogo (search/productos/lotes) del “módulo `WAREHOUSE`” para evitar bloqueos por suscripción:
-  - Catálogo se controla por permisos `catalog:*`.
+### **Catï¿½logo/Productos**
+- Se agregï¿½ soporte de foto de producto (`photoUrl`, `photoKey`) en `Product`.
+- Se implementï¿½ presign S3-compatible para subir foto de producto (PUT directo al storage) y persistir la URL en `Product`.
+- Se desacoplï¿½ Catï¿½logo (search/productos/lotes) del ï¿½mï¿½dulo `WAREHOUSE`ï¿½ para evitar bloqueos por suscripciï¿½n:
+  - Catï¿½logo se controla por permisos `catalog:*`.
   - `WAREHOUSE` queda para stock/warehouses/locations.
 
 ### **Lotes (Batch) con ingreso inicial**
 - `POST /api/v1/products/:id/batches` soporta `initialStock` opcional.
-- Si se envía, el backend crea un movimiento `IN` numerado y actualiza balances dentro de la misma transacción.
+- Si se envï¿½a, el backend crea un movimiento `IN` numerado y actualiza balances dentro de la misma transacciï¿½n.
 
 ### **Frontend**
-- Se añadió UI mínima para:
+- Se aï¿½adiï¿½ UI mï¿½nima para:
   - Subir/quitar foto de producto.
   - Crear lote con ingreso inicial (seleccionando warehouse + location).
-  - Selector: tiempo de extensión (3/6/12/24/36 meses)
+  - Selector: tiempo de extensiï¿½n (3/6/12/24/36 meses)
   - Preview del mensaje generado para Platform Admin
-  - Envío de solicitud con confirmación visual
+  - Envï¿½o de solicitud con confirmaciï¿½n visual
 
 ### **Infraestructura**
 
 #### Axios Client ([frontend/src/lib/api.ts](frontend/src/lib/api.ts))
 - Instancia de axios configurada con:
-  - BaseURL automático (same-origin o VITE_API_BASE_URL)
-  - Interceptor que inyecta token JWT automáticamente desde localStorage
+  - BaseURL automï¿½tico (same-origin o VITE_API_BASE_URL)
+  - Interceptor que inyecta token JWT automï¿½ticamente desde localStorage
   - Headers Content-Type application/json por defecto
 
 ### **Credenciales de Prueba**
@@ -1878,30 +1878,30 @@ Contact: Administrador Demo (+591 71111111)
 #### Como Platform Admin:
 1. Login en `farmacia.supernovatel.com:6001` o `localhost:6001`
 2. Acceso a Dashboard + "Plataforma > Tenants"
-3. Listar todos los tenants con estado de suscripción
-4. Crear nuevo tenant con información completa (contacto + suscripción)
-5. Ver notificaciones de solicitudes de extensión (futuro: integrar WhatsApp/Email)
+3. Listar todos los tenants con estado de suscripciï¿½n
+4. Crear nuevo tenant con informaciï¿½n completa (contacto + suscripciï¿½n)
+5. Ver notificaciones de solicitudes de extensiï¿½n (futuro: integrar WhatsApp/Email)
 
 #### Como Tenant Admin:
 1. Login en `demo.localhost:6001` o dominio propio
-2. Dashboard muestra widget destacado con estado de suscripción
-3. Alerta visual si faltan <90 días para vencer (badge amarillo/rojo)
-4. Acceso a todos los módulos operativos (catálogo, stock, ventas, reportes)
-5. Botón "Solicitar Extensión" para renovar o modificar suscripción
-6. Gestión de usuarios, roles y branding de su tenant
+2. Dashboard muestra widget destacado con estado de suscripciï¿½n
+3. Alerta visual si faltan <90 dï¿½as para vencer (badge amarillo/rojo)
+4. Acceso a todos los mï¿½dulos operativos (catï¿½logo, stock, ventas, reportes)
+5. Botï¿½n "Solicitar Extensiï¿½n" para renovar o modificar suscripciï¿½n
+6. Gestiï¿½n de usuarios, roles y branding de su tenant
 
 ### **Pendientes Identificados**
 - ? Backend seed con Platform Admin + Demo Tenant
-- ? Endpoints CRUD de tenants con suscripción
-- ? Endpoints consulta y solicitud extensión
+- ? Endpoints CRUD de tenants con suscripciï¿½n
+- ? Endpoints consulta y solicitud extensiï¿½n
 - ? Hook usePermissions con flags isPlatformAdmin/isTenantAdmin
-- ? Navegación filtrada por permisos
+- ? Navegaciï¿½n filtrada por permisos
 - ? UI Platform Tenants con CRUD completo
-- ? Widget Dashboard suscripción con modal extensión
+- ? Widget Dashboard suscripciï¿½n con modal extensiï¿½n
 
 ---
 
-## **[23 Dic 2025] Recetario de elaboración por producto (V2)**
+## **[23 Dic 2025] Recetario de elaboraciï¿½n por producto (V2)**
 
 ### **Backend (Prisma + API)**
 - Se incorporaron modelos:
@@ -1911,16 +1911,16 @@ Contact: Administrador Demo (+591 71111111)
   - `GET /api/v1/products/:id/recipe`
   - `PUT /api/v1/products/:id/recipe` (create/update con optimistic locking por `version`)
   - `DELETE /api/v1/products/:id/recipe`
-- Se añadieron eventos de auditoría: `recipe.create`, `recipe.update`, `recipe.delete`.
+- Se aï¿½adieron eventos de auditorï¿½a: `recipe.create`, `recipe.update`, `recipe.delete`.
 
 ### **Frontend**
-- En el detalle de producto se añadió sección "Recetario de elaboración":
+- En el detalle de producto se aï¿½adiï¿½ secciï¿½n "Recetario de elaboraciï¿½n":
   - Generar/editar recetario.
   - Listado simple de insumos (nombre, cantidad, unidad, nota) con agregar/quitar.
-- ?? Integración real de envío WhatsApp/Email (actualmente solo preview)
-- ?? Cron job para notificaciones automáticas (3 meses y 1 mes antes de vencer)
-- ?? Página Branding funcional con upload S3 y color pickers
-- ?? Personalización de vistas/columnas por rol (feature complejo, Fase 4)
+- ?? Integraciï¿½n real de envï¿½o WhatsApp/Email (actualmente solo preview)
+- ?? Cron job para notificaciones automï¿½ticas (3 meses y 1 mes antes de vencer)
+- ?? Pï¿½gina Branding funcional con upload S3 y color pickers
+- ?? Personalizaciï¿½n de vistas/columnas por rol (feature complejo, Fase 4)
 
 ### **Arquitectura de Permisos**
 
@@ -1942,350 +1942,350 @@ Tenant Admin (Clientes)
 +-- audit:read ?
 ```
 
-### **Monetización**
-- Modelo: **Sucursales × Tiempo**
+### **Monetizaciï¿½n**
+- Modelo: **Sucursales ï¿½ Tiempo**
   - Cada sucursal = 1 warehouse con ubicaciones
   - Cliente contrata N sucursales por M meses
-  - Notificaciones automáticas 3 meses y 1 mes antes de vencer
-  - Cliente puede solicitar extensión (aumentar/reducir sucursales + renovar tiempo)
+  - Notificaciones automï¿½ticas 3 meses y 1 mes antes de vencer
+  - Cliente puede solicitar extensiï¿½n (aumentar/reducir sucursales + renovar tiempo)
   - Platform Admin aprueba/procesa solicitudes
 
-### **Notas Técnicas**
+### **Notas Tï¿½cnicas**
 - TenantId `00000000-0000-0000-0000-000000000001` reservado para Platform (Supernovatel)
 - Dominios verificados requeridos para login por host
 - Permisos cacheados en frontend (5 min) para performance
-- Navegación renderizada dinámicamente según permisos
-- Badges de estado calculados en tiempo real (días restantes)
+- Navegaciï¿½n renderizada dinï¿½micamente segï¿½n permisos
+- Badges de estado calculados en tiempo real (dï¿½as restantes)
 - Modal extension genera preview antes de enviar (UX transparente)
 
-### **[14 Ene 2026]** — Mejoras UX en Entregas
-- **Botón "Lugar" estilizado**: borde sólido azul, radius alto, background translúcido azul para destacar como botón interactivo.
-- **Modal de dirección**: al presionar "Lugar", modal con dirección completa + botón "Ver en Maps" (abre Google Maps).
-- **Filtro por ciudad**: chips de selección múltiple por ciudad de entrega, similar a Clientes.
-- **Botón "Ver todas"**: reemplaza "Ir a Órdenes", muestra todas las entregas (pendientes + entregadas) combinando `DRAFT` + `CONFIRMED` + `FULFILLED`.
+### **[14 Ene 2026]** ï¿½ Mejoras UX en Entregas
+- **Botï¿½n "Lugar" estilizado**: borde sï¿½lido azul, radius alto, background translï¿½cido azul para destacar como botï¿½n interactivo.
+- **Modal de direcciï¿½n**: al presionar "Lugar", modal con direcciï¿½n completa + botï¿½n "Ver en Maps" (abre Google Maps).
+- **Filtro por ciudad**: chips de selecciï¿½n mï¿½ltiple por ciudad de entrega, similar a Clientes.
+- **Botï¿½n "Ver todas"**: reemplaza "Ir a ï¿½rdenes", muestra todas las entregas (pendientes + entregadas) combinando `DRAFT` + `CONFIRMED` + `FULFILLED`.
 - **Backend**: endpoint `GET /api/v1/sales/deliveries` ahora soporta `status=ALL` y `cities` query param para filtrar.
-- **Documentación**: actualizada API_REFERENCE.md con nuevos params `status=ALL` y `cities`.
+- **Documentaciï¿½n**: actualizada API_REFERENCE.md con nuevos params `status=ALL` y `cities`.
 
-### **[16 Ene 2026]** — Reportes renovados + Exportación PDF profesional + build prod estable
-- **Reportes (Ventas/Stock)**: rediseño de UI con secciones, KPIs y gráficos (Recharts) con mejor legibilidad y estilo consistente.
-- **Exportación PDF (carta vertical)**: header/footer con branding, captura con ancho fijo, paginación por “slicing” para respetar márgenes en páginas 2+ y evitar duplicado de contenido.
-- **Fix NaN en tablas**: el componente de tabla genérico ahora pasa `rowIndex` al `accessor(item, index)` (evita `NaN` por índices indefinidos).
-- **Fix build TypeScript en Docker/producción**: ajustes de tipos en reportes (`tenant.branding.tenantName`, `logoUrl` nullable, `percent` optional) y limpieza de imports/parámetros no usados.
+### **[16 Ene 2026]** ï¿½ Reportes renovados + Exportaciï¿½n PDF profesional + build prod estable
+- **Reportes (Ventas/Stock)**: rediseï¿½o de UI con secciones, KPIs y grï¿½ficos (Recharts) con mejor legibilidad y estilo consistente.
+- **Exportaciï¿½n PDF (carta vertical)**: header/footer con branding, captura con ancho fijo, paginaciï¿½n por ï¿½slicingï¿½ para respetar mï¿½rgenes en pï¿½ginas 2+ y evitar duplicado de contenido.
+- **Fix NaN en tablas**: el componente de tabla genï¿½rico ahora pasa `rowIndex` al `accessor(item, index)` (evita `NaN` por ï¿½ndices indefinidos).
+- **Fix build TypeScript en Docker/producciï¿½n**: ajustes de tipos en reportes (`tenant.branding.tenantName`, `logoUrl` nullable, `percent` optional) y limpieza de imports/parï¿½metros no usados.
 
-### **[20 Ene 2026]** — Mejoras en UI: menú lateral y botones del catálogo comercial
-- **Menú lateral**: agregado scroll automático al elemento activo seleccionado para mantener la visibilidad al navegar (especialmente en opciones inferiores como "Branding"). Ajuste de estilos para temas claro/oscuro: elemento activo en tema claro usa `bg-slate-100 text-slate-900`, en tema oscuro mantiene `bg-[var(--pf-primary)] text-white`.
-- **Catálogo comercial**: actualización de botones en cada item del catálogo. Botón "Ver" cambiado a `variant="outline"` con ícono `EyeIcon` (removido emoji). Botón "Agregar" cambiado a `variant="success"` con ícono `ShoppingCartIcon` (removido emoji). Simplificación de clases CSS personalizadas para usar variants consistentes del sistema de diseño.
-- **Compilación**: frontend y backend compilan exitosamente tras los cambios.
+### **[20 Ene 2026]** ï¿½ Mejoras en UI: menï¿½ lateral y botones del catï¿½logo comercial
+- **Menï¿½ lateral**: agregado scroll automï¿½tico al elemento activo seleccionado para mantener la visibilidad al navegar (especialmente en opciones inferiores como "Branding"). Ajuste de estilos para temas claro/oscuro: elemento activo en tema claro usa `bg-slate-100 text-slate-900`, en tema oscuro mantiene `bg-[var(--pf-primary)] text-white`.
+- **Catï¿½logo comercial**: actualizaciï¿½n de botones en cada item del catï¿½logo. Botï¿½n "Ver" cambiado a `variant="outline"` con ï¿½cono `EyeIcon` (removido emoji). Botï¿½n "Agregar" cambiado a `variant="success"` con ï¿½cono `ShoppingCartIcon` (removido emoji). Simplificaciï¿½n de clases CSS personalizadas para usar variants consistentes del sistema de diseï¿½o.
+- **Compilaciï¿½n**: frontend y backend compilan exitosamente tras los cambios.
 
-### **[20 Ene 2026]** — Alineación de botones en página de entregas
-- **Botón "Marcar como entregado"**: cambiado a `variant="ghost"` con ícono `CheckCircleIcon` para mantener consistencia con otros botones de acción en tablas (como "Ver").
+### **[20 Ene 2026]** ï¿½ Alineaciï¿½n de botones en pï¿½gina de entregas
+- **Botï¿½n "Marcar como entregado"**: cambiado a `variant="ghost"` con ï¿½cono `CheckCircleIcon` para mantener consistencia con otros botones de acciï¿½n en tablas (como "Ver").
 
-### **[20 Ene 2026]** — Optimización de logos en navbar según dimensiones
-- **Detección automática de dimensiones**: agregado código para detectar si el logo del tenant es cuadrado (aspect ratio entre 0.9 y 1.1) y aplicar clases CSS apropiadas.
-- **Logos cuadrados**: usan `h-10 w-10 object-contain` para mantener proporciones sin distorsión.
+### **[20 Ene 2026]** ï¿½ Optimizaciï¿½n de logos en navbar segï¿½n dimensiones
+- **Detecciï¿½n automï¿½tica de dimensiones**: agregado cï¿½digo para detectar si el logo del tenant es cuadrado (aspect ratio entre 0.9 y 1.1) y aplicar clases CSS apropiadas.
+- **Logos cuadrados**: usan `h-10 w-10 object-contain` para mantener proporciones sin distorsiï¿½n.
 - **Logos rectangulares**: mantienen `h-10 w-auto` como antes.
 - **Logos por defecto**: sin cambios (Supernovatel logos son rectangulares).
 
-### **[20 Ene 2026]** — Mejora de logos en navbar y cotizaciones PDF
-- **Navbar logos cuadrados**: aumentado tamaño de `h-10 w-10` a `h-12 w-12` para mejor visibilidad.
-- **Cotizaciones PDF**: agregado logo del tenant en la exportación PDF cuando existe. Logo posicionado arriba del nombre de la empresa con altura máxima de 30mm manteniendo proporciones.
+### **[20 Ene 2026]** ï¿½ Mejora de logos en navbar y cotizaciones PDF
+- **Navbar logos cuadrados**: aumentado tamaï¿½o de `h-10 w-10` a `h-12 w-12` para mejor visibilidad.
+- **Cotizaciones PDF**: agregado logo del tenant en la exportaciï¿½n PDF cuando existe. Logo posicionado arriba del nombre de la empresa con altura mï¿½xima de 30mm manteniendo proporciones.
 
-### **[20 Ene 2026]** — Mejoras en logos navbar y cotizaciones PDF
-- **Navbar logos**: ampliado rango de detección de logos cuadrados (0.8-1.2 aspect ratio) y aumentado tamaño base a h-12 para mejor visibilidad.
-- **Cotizaciones PDF**: logo reposicionado a la derecha en la fila del título "COTIZACIÓN". Agregada marca de agua diagonal con número de cotización usando color primario del branding (transparente 10%).
+### **[20 Ene 2026]** ï¿½ Mejoras en logos navbar y cotizaciones PDF
+- **Navbar logos**: ampliado rango de detecciï¿½n de logos cuadrados (0.8-1.2 aspect ratio) y aumentado tamaï¿½o base a h-12 para mejor visibilidad.
+- **Cotizaciones PDF**: logo reposicionado a la derecha en la fila del tï¿½tulo "COTIZACIï¿½N". Agregada marca de agua diagonal con nï¿½mero de cotizaciï¿½n usando color primario del branding (transparente 10%).
 
-### **[20 Ene 2026]** — Ajustes finales en cotizaciones PDF
-- **Logo en PDF**: reposicionado a la izquierda del header, aumentado tamaño a 40mm de altura (doble del anterior).
+### **[20 Ene 2026]** ï¿½ Ajustes finales en cotizaciones PDF
+- **Logo en PDF**: reposicionado a la izquierda del header, aumentado tamaï¿½o a 40mm de altura (doble del anterior).
 - **Marca de agua**: cambiada a color celeste (sky blue) con mayor transparencia (3%) para mejor legibilidad del contenido.
 
-### **[20 Ene 2026]** — Reorganización completa del PDF de cotizaciones
-- **Layout profesional**: Título "COTIZACIÓN" centrado arriba, seguido de dos columnas en la sección de detalles.
-- **Columna izquierda**: Nombre de la empresa y detalles (número cotización, fecha, cliente, cotizado por, validez).
-- **Columna derecha**: Logo de la empresa (35mm altura) alineado a la derecha en la misma sección.
+### **[20 Ene 2026]** ï¿½ Reorganizaciï¿½n completa del PDF de cotizaciones
+- **Layout profesional**: Tï¿½tulo "COTIZACIï¿½N" centrado arriba, seguido de dos columnas en la secciï¿½n de detalles.
+- **Columna izquierda**: Nombre de la empresa y detalles (nï¿½mero cotizaciï¿½n, fecha, cliente, cotizado por, validez).
+- **Columna derecha**: Logo de la empresa (35mm altura) alineado a la derecha en la misma secciï¿½n.
 - **Tabla de productos**: Ubicada en el body con columnas optimizadas.
 - **Footer**: Forma de pago, tiempo de entrega y lugar de entrega debajo de los totales.
-- **Marca de agua**: Número de cotización en diagonal de fondo con color celeste translúcido (5% transparencia).
+- **Marca de agua**: Nï¿½mero de cotizaciï¿½n en diagonal de fondo con color celeste translï¿½cido (5% transparencia).
 
-### **[20 Ene 2026]** — Ajustes de espaciado y marca de agua en PDF cotizaciones
+### **[20 Ene 2026]** ï¿½ Ajustes de espaciado y marca de agua en PDF cotizaciones
 - **Espaciado**: Aumentado espacio entre header y tabla de productos de 10mm a 18mm para mejor legibilidad.
 - **Marca de agua**: Ajustada transparencia a 8%, movida hacia abajo (+20mm), y corregido color celeste (RGB: 135, 206, 235).
 
-### **[20 Ene 2026]** — Corrección de error PDF y actualización de botones en cotizaciones
-- **Error PDF**: Corregido error `setGState` usando color más claro (RGB: 200, 220, 235) para marca de agua en lugar de transparencia compleja.
+### **[20 Ene 2026]** ï¿½ Correcciï¿½n de error PDF y actualizaciï¿½n de botones en cotizaciones
+- **Error PDF**: Corregido error `setGState` usando color mï¿½s claro (RGB: 200, 220, 235) para marca de agua en lugar de transparencia compleja.
 - **Botones actualizados**:
   - "Volver": Cambiado a variant `outline`
   - "Exportar PDF": Cambiado a variant `primary` con estado de carga ("Exportando..." mientras genera)
   - "WhatsApp PDF": Cambiado a variant `success`, ahora exporta el PDF en lugar de enviar link
-- **Manejo de errores**: Agregado try/catch en exportación PDF con mensajes de error claros.
+- **Manejo de errores**: Agregado try/catch en exportaciï¿½n PDF con mensajes de error claros.
 
-### **[20 Ene 2026]** — Optimizaciones para vista móvil
-- **Catálogo Comercial**: Botón "Agregar" muestra solo icono en móvil (oculta texto con `hidden sm:inline`)
+### **[20 Ene 2026]** ï¿½ Optimizaciones para vista mï¿½vil
+- **Catï¿½logo Comercial**: Botï¿½n "Agregar" muestra solo icono en mï¿½vil (oculta texto con `hidden sm:inline`)
 - **Inventario**: 
   - Botones de filtro movidos a segunda fila (fuera de PageContainer actions)
-  - Texto reducido en móvil con clase `text-xs sm:text-sm`
+  - Texto reducido en mï¿½vil con clase `text-xs sm:text-sm`
   - Mantiene funcionalidad completa: Por Producto, Por Sucursal, Actualizar, Exportar Excel
-- **Sucursales**: Botones "Editar" y "Ubicaciones" muestran solo iconos en móvil
+- **Sucursales**: Botones "Editar" y "Ubicaciones" muestran solo iconos en mï¿½vil
 - **Pagos**: Botones de filtro (Por cobrar, Cobradas, Ver todas) movidos a segunda fila
 - **Entregas**: Botones de filtro (Pendientes, Entregadas, Ver todas) movidos a segunda fila
 - **Movimientos - Transferencias**: 
-  - Corregido bug crítico: botón "Realizar Transferencia" no tenía funcionalidad
-  - Agregada función `createTransferMovement` y mutation `transferMutation`
+  - Corregido bug crï¿½tico: botï¿½n "Realizar Transferencia" no tenï¿½a funcionalidad
+  - Agregada funciï¿½n `createTransferMovement` y mutation `transferMutation`
   - Ahora valida stock disponible y ejecuta transferencias correctamente entre ubicaciones
-  - Agregado estado de carga y mensajes de éxito/error
+  - Agregado estado de carga y mensajes de ï¿½xito/error
 
-### **[22 Feb 2025]** — Corrección y documentación del Database Seed
+### **[22 Feb 2025]** ï¿½ Correcciï¿½n y documentaciï¿½n del Database Seed
 - **Problemas corregidos en seed.ts**:
-  - Cambiado `SalesOrderStatus.COMPLETED` por `FULFILLED` (valor válido del enum)
+  - Cambiado `SalesOrderStatus.COMPLETED` por `FULFILLED` (valor vï¿½lido del enum)
   - Agregados campos requeridos `number` y `numberYear` a `StockMovement`
-  - Corregida lógica de ubicaciones: `fromLocationId` para ventas (OUT), `toLocationId` para compras (IN)
-  - Cambiado tipos de movimiento: `SALE`/`PURCHASE` por `OUT`/`IN` (valores válidos del enum `StockMovementType`)
+  - Corregida lï¿½gica de ubicaciones: `fromLocationId` para ventas (OUT), `toLocationId` para compras (IN)
+  - Cambiado tipos de movimiento: `SALE`/`PURCHASE` por `OUT`/`IN` (valores vï¿½lidos del enum `StockMovementType`)
   - Corregido campo `reason` por `note` en `StockMovement`
-  - Cambiado tipos de datos: `quantity` de string a número/Decimal
+  - Cambiado tipos de datos: `quantity` de string a nï¿½mero/Decimal
   - Agregada limpieza de `Quote` y `QuoteLine` antes de eliminar productos (evita errores de foreign key)
-  - Removida creación de `SalesOrderPayment` (modelo inexistente, pagos integrados en `SalesOrder`)
+  - Removida creaciï¿½n de `SalesOrderPayment` (modelo inexistente, pagos integrados en `SalesOrder`)
 - **Datos generados por seed funcional**:
-  - 43 productos con precios, costos y márgenes
-  - 315 órdenes de venta históricas (Bs 169,169 total)
+  - 43 productos con precios, costos y mï¿½rgenes
+  - 315 ï¿½rdenes de venta histï¿½ricas (Bs 169,169 total)
   - Movimientos de stock completos (ventas OUT y reposiciones IN)
-  - 3 clientes, 3 almacenes, productos con stock bajo y próximos a vencer
-- **Documentación actualizada**:
-  - Agregada sección "Database Seeding" en `API_REFERENCE.md` con comandos e instrucciones Docker
-  - Actualizada bitácora con detalles de correcciones realizadas
+  - 3 clientes, 3 almacenes, productos con stock bajo y prï¿½ximos a vencer
+- **Documentaciï¿½n actualizada**:
+  - Agregada secciï¿½n "Database Seeding" en `API_REFERENCE.md` con comandos e instrucciones Docker
+  - Actualizada bitï¿½cora con detalles de correcciones realizadas
 
 ### 6) Presentaciones de Productos
 - **Nueva tabla `ProductPresentation`**:
-  - Permite definir múltiples presentaciones por producto (ej. "Caja de 200 unidades", "Frasco de 100 ml").
+  - Permite definir mï¿½ltiples presentaciones por producto (ej. "Caja de 200 unidades", "Frasco de 100 ml").
   - Campos: `name`, `unitsPerPresentation`, `priceOverride`, `isDefault`, `sortOrder`.
-  - Relación con `Product` por `productId` y `tenantId`.
-- **Migración de campos**:
+  - Relaciï¿½n con `Product` por `productId` y `tenantId`.
+- **Migraciï¿½n de campos**:
   - Movidos `presentationWrapper`, `presentationQuantity`, `presentationFormat` de `Product` a la nueva tabla.
   - Agregados `presentationId` y `presentationQuantity` a `QuoteLine`, `SalesOrderLine`, `StockMovement`.
 - **Actualizaciones en backend**:
-  - Endpoint `/api/v1/sales/orders/:id/reservations` incluye datos de presentación desde líneas de orden.
-  - Validaciones actualizadas para permitir múltiples presentaciones del mismo producto en cotizaciones y órdenes.
+  - Endpoint `/api/v1/sales/orders/:id/reservations` incluye datos de presentaciï¿½n desde lï¿½neas de orden.
+  - Validaciones actualizadas para permitir mï¿½ltiples presentaciones del mismo producto en cotizaciones y ï¿½rdenes.
 - **Mejoras en frontend**:
   - PDF de nota de entrega muestra cantidades y presentaciones correctas (ej. "1 caja de 200u", "30 Unidades").
   - Tabla de entregas optimizada para presentaciones.
-- **Migración de base de datos**:
-  - Ejecutada migración `20260127140000_product_presentations` para crear tabla y agregar campos.
-  - Compatibilidad hacia atrás mantenida para datos existentes.
+- **Migraciï¿½n de base de datos**:
+  - Ejecutada migraciï¿½n `20260127140000_product_presentations` para crear tabla y agregar campos.
+  - Compatibilidad hacia atrï¿½s mantenida para datos existentes.
 
 ## Mejoras de UI/UX (Enero 2026)
-- **Catálogo de productos**:
-  - Ajustado ancho mínimo de tarjetas de productos de 140px a 180px para mejor legibilidad y consistencia visual.
-- **Gestión de warehouses**:
-  - Enforced validación de códigos en mayúsculas con prefijo "SUC-".
-  - Agregado ícono de ojo al botón de stock para mejor UX.
-  - Validación backend actualizada para asegurar formato consistente.
-- **Creación de productos**:
-  - Corregido botón de regreso faltante en página de detalle de productos.
-- **Creación de lotes**:
-  - Deshabilitada selección automática de sucursal, ahora requiere selección manual con placeholder "Elegir sucursal".
+- **Catï¿½logo de productos**:
+  - Ajustado ancho mï¿½nimo de tarjetas de productos de 140px a 180px para mejor legibilidad y consistencia visual.
+- **Gestiï¿½n de warehouses**:
+  - Enforced validaciï¿½n de cï¿½digos en mayï¿½sculas con prefijo "SUC-".
+  - Agregado ï¿½cono de ojo al botï¿½n de stock para mejor UX.
+  - Validaciï¿½n backend actualizada para asegurar formato consistente.
+- **Creaciï¿½n de productos**:
+  - Corregido botï¿½n de regreso faltante en pï¿½gina de detalle de productos.
+- **Creaciï¿½n de lotes**:
+  - Deshabilitada selecciï¿½n automï¿½tica de sucursal, ahora requiere selecciï¿½n manual con placeholder "Elegir sucursal".
 
 ---
 
-### **[29 Ene 2026]** — Transferencias (solicitudes + masivo), devoluciones con evidencia y reportes OPS
+### **[29 Ene 2026]** ï¿½ Transferencias (solicitudes + masivo), devoluciones con evidencia y reportes OPS
 
-- **Solicitudes de movimiento con confirmación (Sucursal destino)**:
-  - Flujo `PENDING/ACCEPTED/REJECTED` para que la sucursal destino confirme recepción.
-  - Se incorporó resumen operativo por sucursal/ciudad (totales/abiertas/atendidas/canceladas y estado de confirmación).
+- **Solicitudes de movimiento con confirmaciï¿½n (Sucursal destino)**:
+  - Flujo `PENDING/ACCEPTED/REJECTED` para que la sucursal destino confirme recepciï¿½n.
+  - Se incorporï¿½ resumen operativo por sucursal/ciudad (totales/abiertas/atendidas/canceladas y estado de confirmaciï¿½n).
 
 - **Traspasos masivos (dos variantes)**:
-  - A) **Movimiento masivo multi-línea** (`bulk transfer`) para crear múltiples `TRANSFER` en un solo envío.
-  - B) **Atender múltiples solicitudes seleccionadas** (`bulk fulfill`) asignando cantidades a requests específicos, evitando doble auto-aplicación.
+  - A) **Movimiento masivo multi-lï¿½nea** (`bulk transfer`) para crear mï¿½ltiples `TRANSFER` en un solo envï¿½o.
+  - B) **Atender mï¿½ltiples solicitudes seleccionadas** (`bulk fulfill`) asignando cantidades a requests especï¿½ficos, evitando doble auto-aplicaciï¿½n.
 
 - **Devoluciones con evidencia (motivo + foto)**:
-  - Modelo `StockReturn/StockReturnItem` + endpoints para presign de foto y creación/listado/detalle.
-  - Al crear una devolución se generan movimientos `IN` por ítem con `referenceType='RETURN'`.
+  - Modelo `StockReturn/StockReturnItem` + endpoints para presign de foto y creaciï¿½n/listado/detalle.
+  - Al crear una devoluciï¿½n se generan movimientos `IN` por ï¿½tem con `referenceType='RETURN'`.
 
 - **Reportes OPS (StockReportsPage)**:
-  - Nueva pestaña OPS con KPIs y tablas: solicitudes por ciudad y devoluciones por sucursal.
+  - Nueva pestaï¿½a OPS con KPIs y tablas: solicitudes por ciudad y devoluciones por sucursal.
 
 - **Infra Docker/Prisma (fix build)**:
-  - Se corrigió validación Prisma agregando los campos inversos de relaciones para `StockReturn*`.
+  - Se corrigiï¿½ validaciï¿½n Prisma agregando los campos inversos de relaciones para `StockReturn*`.
   - Con eso `docker compose -f docker-compose.local.yml build` y `up -d` vuelven a quedar OK.
 
-### **[29 Ene 2026]** — Estabilización de vistas + Hub de Movimientos + RBAC por sucursal (sin afectar Tenant Admin)
+### **[29 Ene 2026]** ï¿½ Estabilizaciï¿½n de vistas + Hub de Movimientos + RBAC por sucursal (sin afectar Tenant Admin)
 
 - **Fix de errores masivos en UI**:
   - Se mitigaron `409 Conflict` por usuarios con `scope:branch` sin sucursal seleccionada.
-  - En frontend se fuerza selección de sucursal **solo** para branch-scoped que no sean `TENANT_ADMIN`/platform admin.
-  - En backend se agregó `isTenantAdmin` al contexto auth para que el guard por ciudad (scope branch) no se aplique a tenant admins.
+  - En frontend se fuerza selecciï¿½n de sucursal **solo** para branch-scoped que no sean `TENANT_ADMIN`/platform admin.
+  - En backend se agregï¿½ `isTenantAdmin` al contexto auth para que el guard por ciudad (scope branch) no se aplique a tenant admins.
 
 - **UX: Movimientos como hub**:
-  - Menú tipo grilla de accesos rápidos (Movimientos, Transferencia masiva, Atender solicitudes, Devoluciones).
-  - La lista de **Solicitudes de movimiento** se muestra inmediatamente debajo del menú.
-  - Se removieron accesos redundantes del menú lateral para simplificar navegación.
+  - Menï¿½ tipo grilla de accesos rï¿½pidos (Movimientos, Transferencia masiva, Atender solicitudes, Devoluciones).
+  - La lista de **Solicitudes de movimiento** se muestra inmediatamente debajo del menï¿½.
+  - Se removieron accesos redundantes del menï¿½ lateral para simplificar navegaciï¿½n.
 
-- **Fix validación de productos**:
-  - Se alineó el límite de `take` en `GET /api/v1/products` para soportar selects/listados del frontend y evitar `400`.
+- **Fix validaciï¿½n de productos**:
+  - Se alineï¿½ el lï¿½mite de `take` en `GET /api/v1/products` para soportar selects/listados del frontend y evitar `400`.
 
 - **Docker build**:
-  - Se corrigió un error de build del backend en Docker por un `select` inválido sobre `UserRole` (tabla con clave compuesta).
+  - Se corrigiï¿½ un error de build del backend en Docker por un `select` invï¿½lido sobre `UserRole` (tabla con clave compuesta).
 
-### **[02 Feb 2026]** — Mejora de flujo "Atender solicitudes" + Reportes OPS enriquecidos + UX en creación de solicitudes
+### **[02 Feb 2026]** ï¿½ Mejora de flujo "Atender solicitudes" + Reportes OPS enriquecidos + UX en creaciï¿½n de solicitudes
 
-- **Rediseño de "Atender solicitudes"**:
-  - Se cambió de bulk a atender **una solicitud multi-ítem** con selección previa.
-  - **Autopick FEFO**: prioriza lotes abiertos, asigna automáticamente cantidades/orígenes a ítems pendientes.
-  - **Atención parcial**: permite enviar menos de lo solicitado, actualizando `remainingQuantity` en `StockMovementRequestItem`.
-  - **Documentos**: generación de PDF picking (lista de líneas con ubicación/lote/vence) y rótulo editable (100x150mm con campos como bultos/responsable/observaciones).
-  - **UX sugeridos**: badges ? en stock y resumen por ítem para destacar asignaciones automáticas.
-  - **Validaciones visuales**: colores y "Falta (u)" para ítems no cubiertos; filtros por "solo productos requeridos".
+- **Rediseï¿½o de "Atender solicitudes"**:
+  - Se cambiï¿½ de bulk a atender **una solicitud multi-ï¿½tem** con selecciï¿½n previa.
+  - **Autopick FEFO**: prioriza lotes abiertos, asigna automï¿½ticamente cantidades/orï¿½genes a ï¿½tems pendientes.
+  - **Atenciï¿½n parcial**: permite enviar menos de lo solicitado, actualizando `remainingQuantity` en `StockMovementRequestItem`.
+  - **Documentos**: generaciï¿½n de PDF picking (lista de lï¿½neas con ubicaciï¿½n/lote/vence) y rï¿½tulo editable (100x150mm con campos como bultos/responsable/observaciones).
+  - **UX sugeridos**: badges ? en stock y resumen por ï¿½tem para destacar asignaciones automï¿½ticas.
+  - **Validaciones visuales**: colores y "Falta (u)" para ï¿½tems no cubiertos; filtros por "solo productos requeridos".
 
 - **Enriquecimiento de Reportes > Stock > OPS**:
-  - **Flujos completados**: tabla con rutas (origen ? destino) de solicitudes FULFILLED + promedio minutos de atención (fulfilledAt - createdAt).
-  - **Trazabilidad**: lista de solicitudes atendidas con métricas (tiempo, cantidades, rutas agregadas); modal con comparación solicitado vs enviado (picking real) + botón "Exportar picking PDF".
+  - **Flujos completados**: tabla con rutas (origen ? destino) de solicitudes FULFILLED + promedio minutos de atenciï¿½n (fulfilledAt - createdAt).
+  - **Trazabilidad**: lista de solicitudes atendidas con mï¿½tricas (tiempo, cantidades, rutas agregadas); modal con comparaciï¿½n solicitado vs enviado (picking real) + botï¿½n "Exportar picking PDF".
   - **Backend**: nuevos endpoints `/api/v1/reports/stock/movement-requests/flows`, `/fulfilled`, `/:id/trace` con queries SQL para deducir rutas desde movimientos TRANSFER.
 
 - **UX en "Crear solicitud" (MovementsPage)**:
-  - Se ajustó la condición del botón "Crear solicitud" para habilitarse una vez que hay ítems agregados, sin requerir llenar el formulario de producto individual (evita confusión en usuarios que agregan ítems pero no entienden por qué no se habilita).
-  - Campo "Producto" deja de mostrar * (requerido) cuando ya hay ítems agregados.
-  - Campo "Producto" deja de ser `required` en HTML cuando hay ítems agregados, evitando mensaje "rellena este campo" al enviar el formulario.
+  - Se ajustï¿½ la condiciï¿½n del botï¿½n "Crear solicitud" para habilitarse una vez que hay ï¿½tems agregados, sin requerir llenar el formulario de producto individual (evita confusiï¿½n en usuarios que agregan ï¿½tems pero no entienden por quï¿½ no se habilita).
+  - Campo "Producto" deja de mostrar * (requerido) cuando ya hay ï¿½tems agregados.
+  - Campo "Producto" deja de ser `required` en HTML cuando hay ï¿½tems agregados, evitando mensaje "rellena este campo" al enviar el formulario.
 
 - **Docs actualizadas**:
-  - API_REFERENCE.md: documentación de nuevos endpoints de reportes OPS.
-  - bitacora.md: log de cambios en esta sesión.
+  - API_REFERENCE.md: documentaciï¿½n de nuevos endpoints de reportes OPS.
+  - bitacora.md: log de cambios en esta sesiï¿½n.
 
 - **Mejoras en vista "Atender solicitudes"**:
-  - Agregada columna "Presentación" en tabla de stock origen para mostrar la presentación del lote.
-  - Modificada columna "Lote" para mostrar fecha de vencimiento debajo en formato pill (rectángulo curvo con background sólido, letra pequeña).
+  - Agregada columna "Presentaciï¿½n" en tabla de stock origen para mostrar la presentaciï¿½n del lote.
+  - Modificada columna "Lote" para mostrar fecha de vencimiento debajo en formato pill (rectï¿½ngulo curvo con background sï¿½lido, letra pequeï¿½a).
 
-### **[12 Feb 2026]** — UI Admin Users + Backdated OUT Movements + RBAC Origin Selection
+### **[12 Feb 2026]** ï¿½ UI Admin Users + Backdated OUT Movements + RBAC Origin Selection
 
 - **UI Admin Users**:
-  - Se reemplazó la columna "Creado" por "Rol" en `/admin/users` para mostrar el rol actual del usuario (primero de la lista o "Asignado" si tiene roles asignados).
+  - Se reemplazï¿½ la columna "Creado" por "Rol" en `/admin/users` para mostrar el rol actual del usuario (primero de la lista o "Asignado" si tiene roles asignados).
 
 - **Backdated OUT Movements (Tenant Admin only)**:
   - Tenant admins pueden registrar movimientos de salida (ventas/desechos) con fecha pasada en `/stock/movements`.
   - Campo "Fecha del movimiento" (date picker nativo) solo visible para tenant admin.
   - Backend valida que solo tenant admin puede setear `createdAt`, y que no sea futuro.
-  - Afecta cálculo de expiración (relativo a fecha backdated), secuencia de numeración (año de fecha backdated), y timestamps de movimiento/batch.
+  - Afecta cï¿½lculo de expiraciï¿½n (relativo a fecha backdated), secuencia de numeraciï¿½n (aï¿½o de fecha backdated), y timestamps de movimiento/batch.
 
 - **RBAC Origin Selection in Bulk Flows**:
-  - Branch admins (con `scope:branch`) no pueden elegir warehouse/location de origen en transferencias masivas y atención de solicitudes.
+  - Branch admins (con `scope:branch`) no pueden elegir warehouse/location de origen en transferencias masivas y atenciï¿½n de solicitudes.
   - Tenant admin mantiene control total sobre origen (no restringido por scope branch).
   - Aplicado en `BulkTransferPage` y `BulkFulfillRequestsPageSimple`.
 
 - **Fix Client Dropdown in OUT Movements**:
   - Corregido endpoint de API: `/api/v1/clients` ? `/api/v1/customers`.
-  - Ajustado parámetro `take=100` ? `take=50` (límite backend).
+  - Ajustado parï¿½metro `take=100` ? `take=50` (lï¿½mite backend).
   - Actualizado tipo `ClientListItem` para usar `name` en lugar de `commercialName/fiscalName`.
 
-### **[18 Feb 2026]** — Fix Branch Admin Access to Inventory Reports
+### **[18 Feb 2026]** ï¿½ Fix Branch Admin Access to Inventory Reports
 
 - **Stock Reports Access**:
   - Branch admins ahora pueden acceder a `/stock/inventory` (balances-expanded endpoint).
   - Agregado guard personalizado `requireStockReportAccess()` que permite acceso con `ReportStockRead` O (`ScopeBranch` + `StockRead`).
   - Agregado filtrado por sucursal: usuarios con scope branch solo ven inventario de warehouses de su ciudad.
 
-### **[18 Feb 2026]** — Branch Admin Access Control: Stock Reports vs LABORATORY Module
+### **[18 Feb 2026]** ï¿½ Branch Admin Access Control: Stock Reports vs LABORATORY Module
 
 - **Stock Reports Access for Branch Admins**:
   - Branch admins ahora pueden acceder a reportes de stock (`/reports/stock`) manteniendo el filtrado por sucursal.
   - Backend: Guard personalizado `requireStockReportOrBranchAccess()` permite acceso con `ReportStockRead` O (`ScopeBranch` + `StockRead`).
-  - Frontend: Actualizada navegación para mostrar "?? Stock" en reportes cuando branch admin tiene `stock:read`.
+  - Frontend: Actualizada navegaciï¿½n para mostrar "?? Stock" en reportes cuando branch admin tiene `stock:read`.
   - Frontend: Modificada ruta `/reports/stock` para permitir acceso con `report:stock:read` O `stock:read`.
 
 - **LABORATORY Module Restriction for Branch Admins**:
-  - Branch admins completamente excluidos del módulo LABORATORY.
+  - Branch admins completamente excluidos del mï¿½dulo LABORATORY.
   - Backend: Nuevo guard `requireNotBranchAdmin()` bloquea acceso a todas las rutas de laboratory para usuarios con rol BRANCH_ADMIN.
-  - Frontend: Ocultado módulo "?? Laboratorio" del menú lateral para branch admins.
+  - Frontend: Ocultado mï¿½dulo "?? Laboratorio" del menï¿½ lateral para branch admins.
   - Mantiene acceso para usuarios con roles superiores (TENANT_ADMIN, etc.).
 
 - **Navigation & Permissions Alignment**:
-  - Sincronizada lógica de permisos entre backend guards, frontend navigation, y frontend routing.
-  - Branch admins ven reportes de stock pero no el módulo laboratory completo.
+  - Sincronizada lï¿½gica de permisos entre backend guards, frontend navigation, y frontend routing.
+  - Branch admins ven reportes de stock pero no el mï¿½dulo laboratory completo.
 
-### **[18 Feb 2026]** — Branch Seller Access Control: LABORATORY Module & Inventory Actions
+### **[18 Feb 2026]** ï¿½ Branch Seller Access Control: LABORATORY Module & Inventory Actions
 
 - **LABORATORY Module Restriction for Branch Sellers**:
-  - Branch sellers (BRANCH_SELLER) completamente excluidos del módulo LABORATORY.
-  - Actualizada navegación para ocultar "?? Laboratorio" tanto para BRANCH_ADMIN como BRANCH_SELLER.
+  - Branch sellers (BRANCH_SELLER) completamente excluidos del mï¿½dulo LABORATORY.
+  - Actualizada navegaciï¿½n para ocultar "?? Laboratorio" tanto para BRANCH_ADMIN como BRANCH_SELLER.
   - Backend guards ya protegen correctamente (BRANCH_SELLER no tiene StockMove).
 
 - **Inventory Move Button Restriction**:
-  - Botón "Mover" en inventario condicionado por permiso `stock:move`.
-   - BRANCH_SELLER no ve el botón "Mover" (no tiene `stock:move`).
-   - BRANCH_ADMIN mantiene acceso al botón "Mover" (tiene `stock:move`).
+  - Botï¿½n "Mover" en inventario condicionado por permiso `stock:move`.
+   - BRANCH_SELLER no ve el botï¿½n "Mover" (no tiene `stock:move`).
+   - BRANCH_ADMIN mantiene acceso al botï¿½n "Mover" (tiene `stock:move`).
    - Tenant admin mantiene control total.
 
 ---
 
-### **[07 Ago 2026] Diagnóstico de desajuste en kardex del lote 30-26264 en SUC-CBB**
+### **[07 Ago 2026] Diagnï¿½stico de desajuste en kardex del lote 30-26264 en SUC-CBB**
 
 #### Contexto
 - `InventoryBalance` muestra **32400** unidades para el lote "30-26264" en la sucursal Cochabamba (Institucional).
 - El kardex filtrado por `affectsWarehouse=true` no concuerda con este balance.
 
-#### Causas raíz
+#### Causas raï¿½z
 
-1. **Bug de código en el kardex** (`backend/src/adapters/http/routes/products.ts`):
+1. **Bug de cï¿½digo en el kardex** (`backend/src/adapters/http/routes/products.ts`):
    - Los movimientos tipo `OUT` con `referenceType: MOVEMENT_REQUEST` que tienen `toLocationId` en la sucursal filtrada (transferencias inter-sucurals) **no se marcaban como `affectsWarehouse=true`**.
-   - El código solo verificaba `fromLocationId` para movimientos `OUT`, ignorando que `toLocationId` podría estar en la sucursal destino.
+   - El cï¿½digo solo verificaba `fromLocationId` para movimientos `OUT`, ignorando que `toLocationId` podrï¿½a estar en la sucursal destino.
    - **Movimientos afectados**: MSMS2026-668 (OUT 600, LPZ?CBB) y MSMS2026-669 (OUT 300, LPZ?CBB).
    - **Fix aplicado**: Se trata `OUT` con `MOVEMENT_REQUEST` y `toLocationId` como `TRANSFER`, calculando `netDelta` basado en ambos `fromLocationId` y `toLocationId`.
 
-2. **Código duplicado elimado**:
-   - El bloque `else if (locationId)` estaba duplicado (líneas 1687-1710), causando dead code. Se eliminó la segunda instancia.
+2. **Cï¿½digo duplicado elimado**:
+   - El bloque `else if (locationId)` estaba duplicado (lï¿½neas 1687-1710), causando dead code. Se eliminï¿½ la segunda instancia.
 
-3. **Problema de datos (requiere intervención manual)**:
+3. **Problema de datos (requiere intervenciï¿½n manual)**:
    - Movimientos **MS2026-955** (IN 18000, LPZ?CBB) y **MS2026-957** (IN 18000, LPZ?CBB) fueron creados el 25/06/25 y registrados en `AuditEvent` e `InventoryBalance`, pero **fueron eliminados** de la tabla `StockMovement`.
-   - Esto dejó el `InventoryBalance` con 36000 unidades extra que no aparecen en el kardex.
-   - Reconciliación: `32400 (InventoryBalance) - 36000 (fantasmas) = -3600` (kardex sin fix) o `-2700` (kardex con fix).
-    - **Decisión pendiente**: Restaurar los movimientos eliminados o ajustar el `InventoryBalance`. El `InventoryBalance` actual de 32400 se mantiene como source of truth para stock físico.
+   - Esto dejï¿½ el `InventoryBalance` con 36000 unidades extra que no aparecen en el kardex.
+   - Reconciliaciï¿½n: `32400 (InventoryBalance) - 36000 (fantasmas) = -3600` (kardex sin fix) o `-2700` (kardex con fix).
+    - **Decisiï¿½n pendiente**: Restaurar los movimientos eliminados o ajustar el `InventoryBalance`. El `InventoryBalance` actual de 32400 se mantiene como source of truth para stock fï¿½sico.
 
 ---
 
-### **[08 Ago 2026] Solicitud de movimiento: sub-almacén destino + ajuste de atender solicitudes**
+### **[08 Ago 2026] Solicitud de movimiento: sub-almacï¿½n destino + ajuste de atender solicitudes**
 
 #### Contexto
-- Los usuarios deben poder crear solicitudes de movimiento especificando el sub-almacén (location) de destino.
-- En la página "Atender solicitudes" (`/stock/fulfill-requests`), el input de "ubicación destino" fue eliminado del formulario principal. Ahora basta con elegir: almacén origen, ubicación origen y almacén destino. La ubicación destino se resuelve de la solicitud (`toLocationId`) si está disponible, o se elige en el modal "Atender solicitud".
+- Los usuarios deben poder crear solicitudes de movimiento especificando el sub-almacï¿½n (location) de destino.
+- En la pï¿½gina "Atender solicitudes" (`/stock/fulfill-requests`), el input de "ubicaciï¿½n destino" fue eliminado del formulario principal. Ahora basta con elegir: almacï¿½n origen, ubicaciï¿½n origen y almacï¿½n destino. La ubicaciï¿½n destino se resuelve de la solicitud (`toLocationId`) si estï¿½ disponible, o se elige en el modal "Atender solicitud".
 
 #### Backend (`backend/src/adapters/http/routes/stock.ts`)
 - `POST /api/v1/stock/movement-requests/bulk-fulfill`: `toLocationId` ahora es **opcional** en el schema.
-- Si `toLocationId` no se envía, se resuelve **por solicitud** usando `req.toLocationId`.
+- Si `toLocationId` no se envï¿½a, se resuelve **por solicitud** usando `req.toLocationId`.
 - Si la solicitud no tiene `toLocationId` y no se proporciona uno global, retorna error 400.
-- Se agregó `toLocationId` al `select` del query de solicitudes en el handler de `bulk-fulfill`.
+- Se agregï¿½ `toLocationId` al `select` del query de solicitudes en el handler de `bulk-fulfill`.
 
 #### Frontend (`frontend/src/pages/stock/BulkFulfillRequestsPageSimple.tsx`)
-- **Eliminado** el input "Ubicación destino" del formulario principal.
-- **Agregado** dropdown de "Ubicación destino" en el modal "Atender solicitud".
-- **Agregado** display de la ubicación destino en la lista de solicitudes.
+- **Eliminado** el input "Ubicaciï¿½n destino" del formulario principal.
+- **Agregado** dropdown de "Ubicaciï¿½n destino" en el modal "Atender solicitud".
+- **Agregado** display de la ubicaciï¿½n destino en la lista de solicitudes.
 - El search ahora incluye `toLocation.code`.
 
-#### **[08 Ago 2026] Atender solicitudes: ubicación destino por solicitud**
-- **Eliminado** el input global "Ubicación destino" del modal de atender.
+#### **[08 Ago 2026] Atender solicitudes: ubicaciï¿½n destino por solicitud**
+- **Eliminado** el input global "Ubicaciï¿½n destino" del modal de atender.
 - **"Lo solicitado" ahora se divide por solicitud**, mostrando:
-  - Dropdown de "Ubicación destino" por solicitud (poblado con locations del almacén destino).
+  - Dropdown de "Ubicaciï¿½n destino" por solicitud (poblado con locations del almacï¿½n destino).
   - Si la solicitud tiene `toLocationId`, se muestra preseleccionado con ?.
-  - Si se selecciona otra ubicación, muestra ?? con advertencia.
-  - Si la solicitud no tiene `toLocationId`, muestra ?? pidiendo selección.
+  - Si se selecciona otra ubicaciï¿½n, muestra ?? con advertencia.
+  - Si la solicitud no tiene `toLocationId`, muestra ?? pidiendo selecciï¿½n.
 - **Backend**: `POST /api/v1/stock/movement-requests/bulk-fulfill` acepta `toLocationId` opcional **por fulfillment**, resolviendo: fulfillment.toLocationId ? global ? req.toLocationId.
-- **`performFulfillment`** envía `toLocationId` por fulfillment desde `requestLocations[req.id]` o `req.toLocationId`.
+- **`performFulfillment`** envï¿½a `toLocationId` por fulfillment desde `requestLocations[req.id]` o `req.toLocationId`.
 - **`getProductFulfillmentStatus`** ahora hace match por `productId`+`presentationId` (no por referencia) para soportar el listado dividido por solicitud.
   - `toLocationsQuery` se mantiene para poblar el dropdown (locations del warehouse destino).
 
 ---
 
-## **[31 Ago 2026] Fix: caracteres ñ y acentos en PDFs (fuente DejaVu Sans)**
+## **[31 Ago 2026] Fix: caracteres ï¿½ y acentos en PDFs (fuente DejaVu Sans)**
 
 ### Objetivo alcanzado
-- En todos los PDFs generados con jsPDF (cotización, nota de entrega, trazabilidad, picking/etiquetas, catálogo comercial, exportaciones genéricas) los caracteres `ñ`, `á`, `é`, `í`, `ó`, `ú`, `ü` y otros no ASCII se mostraban borrados o como cuadros vacíos.
-- La fuente por defecto `helvetica` de jsPDF carece de glifos Unicode. Además, `sanitizePdfText` en `quotePdf.ts` y `traceabilityPdf.ts` eliminaba explícitamente todos los caracteres no-ASCII (`/[^\x20-\x7E]/g`).
+- En todos los PDFs generados con jsPDF (cotizaciï¿½n, nota de entrega, trazabilidad, picking/etiquetas, catï¿½logo comercial, exportaciones genï¿½ricas) los caracteres `ï¿½`, `ï¿½`, `ï¿½`, `ï¿½`, `ï¿½`, `ï¿½`, `ï¿½` y otros no ASCII se mostraban borrados o como cuadros vacï¿½os.
+- La fuente por defecto `helvetica` de jsPDF carece de glifos Unicode. Ademï¿½s, `sanitizePdfText` en `quotePdf.ts` y `traceabilityPdf.ts` eliminaba explï¿½citamente todos los caracteres no-ASCII (`/[^\x20-\x7E]/g`).
 
 ### Frontend
 - **Nuevo utilitario `frontend/src/lib/pdfFonts.ts`**: exporta `PDF_FONT_FAMILY = 'DejaVuSans'` y `registerPdfFonts(pdf)` que carga los TTF de DejaVu Sans (normal y negrita) desde `public/fonts/`, los registra en el VFS de jsPDF y los asocia a la familia font.
 - **Fuente embebida**: copiados `DejaVuSans.ttf` y `DejaVuSans-Bold.ttf` a `frontend/public/fonts/`, importados del paquete `dejavu-fonts-ttf`.
 - **5 archivos PDF actualizados** para `await registerPdfFonts(pdf)` tras crear el jsPDF e importar `PDF_FONT_FAMILY`:
-  - `lib/exportPdf.ts` — reemplazado `'helvetica'` por `PDF_FONT_FAMILY` en header y footer.
-  - `lib/catalogPdf.tsx` — reemplazado `'helvetica'` por `PDF_FONT_FAMILY` en todos los `setFont`.
-  - `lib/quotePdf.ts` — `sanitizePdfText` ahora solo elimina caracteres de control (`\u0000-\u001f\u007f-\u009f`), preservando ñ y acentos; reemplazado `'helvetica'`.
-  - `lib/traceabilityPdf.ts` — mismo arreglo de `sanitizePdfText` y reemplazo de fuente.
-  - `lib/movementRequestDocsPdf.ts` — reemplazado `'helvetica'` por `PDF_FONT_FAMILY` en `exportPickingToPdf` y `exportLabelToPdf`; `exportLabelToPdf` cambió a `async` y sus 3 llamadores (`BulkTransferPage.tsx`, `BulkFulfillRequestsPage.tsx`, `StockReportsPage.tsx`) ahora usan `await`.
+  - `lib/exportPdf.ts` ï¿½ reemplazado `'helvetica'` por `PDF_FONT_FAMILY` en header y footer.
+  - `lib/catalogPdf.tsx` ï¿½ reemplazado `'helvetica'` por `PDF_FONT_FAMILY` en todos los `setFont`.
+  - `lib/quotePdf.ts` ï¿½ `sanitizePdfText` ahora solo elimina caracteres de control (`\u0000-\u001f\u007f-\u009f`), preservando ï¿½ y acentos; reemplazado `'helvetica'`.
+  - `lib/traceabilityPdf.ts` ï¿½ mismo arreglo de `sanitizePdfText` y reemplazo de fuente.
+  - `lib/movementRequestDocsPdf.ts` ï¿½ reemplazado `'helvetica'` por `PDF_FONT_FAMILY` en `exportPickingToPdf` y `exportLabelToPdf`; `exportLabelToPdf` cambiï¿½ a `async` y sus 3 llamadores (`BulkTransferPage.tsx`, `BulkFulfillRequestsPage.tsx`, `StockReportsPage.tsx`) ahora usan `await`.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend (`npx tsc --noEmit`).
 - `npm run build` OK en frontend.
 - Sin cambios de backend ni migraciones Prisma.
@@ -2293,24 +2293,24 @@ Tenant Admin (Clientes)
 
 ---
 
-## **[02 Sep 2026] Fix: bulk-fulfill permite enviar más de lo solicitado (desajuste de balances)**
+## **[02 Sep 2026] Fix: bulk-fulfill permite enviar mï¿½s de lo solicitado (desajuste de balances)**
 
 ### Objetivo alcanzado
-- En `POST /api/v1/stock/movement-requests/bulk-fulfill`, el endpoint permitía enviar una `item.quantity` mayor a `requestItem.remainingQuantity` (solo verificaba `remainingQuantity > 0`). Esto creaba un MOVIMIENTO `OUT` con cantidad excesiva cuya diferencia nunca era recibida en destino, produciendo un desajuste en los balances.
-- El endpoint individual `POST /api/v1/stock/movement-requests/:id/fulfill` ya tenía la validación (`baseQty > remaining + 1e-9`), pero `bulk-fulfill` no.
+- En `POST /api/v1/stock/movement-requests/bulk-fulfill`, el endpoint permitï¿½a enviar una `item.quantity` mayor a `requestItem.remainingQuantity` (solo verificaba `remainingQuantity > 0`). Esto creaba un MOVIMIENTO `OUT` con cantidad excesiva cuya diferencia nunca era recibida en destino, produciendo un desajuste en los balances.
+- El endpoint individual `POST /api/v1/stock/movement-requests/:id/fulfill` ya tenï¿½a la validaciï¿½n (`baseQty > remaining + 1e-9`), pero `bulk-fulfill` no.
 
 ### Backend (`backend/src/adapters/http/routes/stock.ts:3325`)
-- Agregada validación: si `item.quantity > requestItem.remainingQuantity + 1e-9`, retorna `400` con mensaje indicando que la cantidad a enviar excede lo solicitado.
-- La validación se coloca justo después del chequeo de `remainingQuantity > 0`, antes de crear el movimiento `OUT`.
+- Agregada validaciï¿½n: si `item.quantity > requestItem.remainingQuantity + 1e-9`, retorna `400` con mensaje indicando que la cantidad a enviar excede lo solicitado.
+- La validaciï¿½n se coloca justo despuï¿½s del chequeo de `remainingQuantity > 0`, antes de crear el movimiento `OUT`.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en backend (`npx tsc --noEmit`).
 - Sin migraciones Prisma nuevas.
 
-## **[29 Sep 2026] Migración de reportes de nivel ciudad a nivel departamento + detalle de transacciones mensuales**
+## **[29 Sep 2026] Migraciï¿½n de reportes de nivel ciudad a nivel departamento + detalle de transacciones mensuales**
 
 ### Contexto
-- Todos los reportes read-only migrados del nivel **ciudad** al nivel **departamento**, agregando el detalle de transacciones (líneas de venta) al reporte mensual de ventas.
+- Todos los reportes read-only migrados del nivel **ciudad** al nivel **departamento**, agregando el detalle de transacciones (lï¿½neas de venta) al reporte mensual de ventas.
 
 ### Cambios
 
@@ -2319,7 +2319,7 @@ Tenant Admin (Clientes)
   - Endpoint `GET /api/v1/reports/sales/by-city` ? `GET /api/v1/reports/sales/by-department`.
   - Query agrupa por `department` (field `SalesOrder.deliveryDepartment` o `Customer.department`).
   - Tipo `SalesByCityRow` ? `SalesByDepartmentRow`; campo `city` ? `department`.
-  - Endpoint nuevo `GET /api/v1/reports/sales/monthly-details` retorna líneas de venta por orden (orderId, orderNumber, orderStatus, createdAt, customerName, customerDepartment, productId, productSku, productName, quantity, unitPrice, lineTotal, warehouseCode).
+  - Endpoint nuevo `GET /api/v1/reports/sales/monthly-details` retorna lï¿½neas de venta por orden (orderId, orderNumber, orderStatus, createdAt, customerName, customerDepartment, productId, productSku, productName, quantity, unitPrice, lineTotal, warehouseCode).
   - `GET /api/v1/reports/sales/by-customer`: ya retornaba `department` desde el schema; sin cambios en el endpoint.
 
 - **`backend/src/adapters/http/routes/stockReports.ts`**:
@@ -2330,7 +2330,7 @@ Tenant Admin (Clientes)
 #### Frontend
 - **`frontend/src/components/reports/SalesByDepartmentDocument.tsx`** (renombrado desde `SalesByCityDocument.tsx`):
   - Tipos `SalesByDepartmentDocumentItem`, `SalesByDepartmentDocumentOrder`, `SalesByDepartmentDocumentDetail` (campo `city` ? `department`).
-  - Etiquetas: "Ciudades Activas" ? "Departamentos Activos", "Ciudad Líder" ? "Departamento Líder", "Distribucion por ciudad" ? "Distribucion por departamento", "Ranking de ciudades" ? "Ranking de departamentos".
+  - Etiquetas: "Ciudades Activas" ? "Departamentos Activos", "Ciudad Lï¿½der" ? "Departamento Lï¿½der", "Distribucion por ciudad" ? "Distribucion por departamento", "Ranking de ciudades" ? "Ranking de departamentos".
 
 - **`frontend/src/components/reports/StockOpsDocument.tsx`**:
   - Tipo `StockOpsDocumentCityItem` ? `StockOpsDocumentDepartmentItem` (campo `city` ? `department`).
@@ -2340,25 +2340,25 @@ Tenant Admin (Clientes)
 - **`frontend/src/components/reports/index.ts`**: actualizado export de `SalesByDepartmentDocument`; export type para `StockOpsDocumentDepartmentItem` y `StockOpsDocumentReturnWarehouseItem`.
 
 - **`frontend/src/pages/reports/SalesReportsPage.tsx`**:
-  - Tab `CITIES` ? `DEPARTMENTS`; label de botón `Ciudades` ? `Departamentos`.
+  - Tab `CITIES` ? `DEPARTMENTS`; label de botï¿½n `Ciudades` ? `Departamentos`.
   - `fetchSalesByCity` ? `fetchSalesByDepartment` (API `/by-department`); tipo `SalesByCityItem` ? `SalesByDepartmentItem`.
   - `fetchOrdersByCity` ? `fetchOrdersByDepartment` (param `deliveryDepartment`).
   - `buildSalesByCityStructuredReport` ? `buildSalesByDepartmentStructuredReport`; `cityItems`/`cityDetails` ? `departmentItems`/`departmentDetails`.
-  - Consulta y gráficos actualizados a `department`.
+  - Consulta y grï¿½ficos actualizados a `department`.
   - XLSX export usa `Departamento` en lugar de `Ciudad`.
-  - **Nueva tabla de detalle de transacciones** en tab `MONTH`: consulta a `/monthly-details` y muestra línea por línea (orden, estado, fecha, cliente, departamento, sucursal, SKU, producto, cantidad, precio, total).
+  - **Nueva tabla de detalle de transacciones** en tab `MONTH`: consulta a `/monthly-details` y muestra lï¿½nea por lï¿½nea (orden, estado, fecha, cliente, departamento, sucursal, SKU, producto, cantidad, precio, total).
 
 - **`frontend/src/pages/reports/StockReportsPage.tsx`**:
   - `fetchMovementRequestsByCity` ? `fetchMovementRequestsByDepartment` (API `/by-department`).
   - Tipo `MovementRequestsByCityItem` ? `MovementRequestsByDepartmentItem` (campo `city` ? `department`).
-  - Tabla, gráfico y exportaciones XLSX/CSV actualizados a `Departamento`.
+  - Tabla, grï¿½fico y exportaciones XLSX/CSV actualizados a `Departamento`.
   - `ReturnsByWarehouseItem`: campo `warehouse.city` ? `warehouse.department`.
 
 - **`frontend/src/components/MovementQuickActions.tsx`**:
   - `fetchMovementRequestsByCity` ? `fetchMovementRequestsByDepartment`; tipo y query actualizados.
   - Badge label "Sin ciudad" ? "Sin departamento".
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en backend (`npx tsc --noEmit`).
 - TypeScript check OK en frontend (`npx tsc --noEmit`).
 - Build OK en frontend (`npm run build`).
@@ -2367,11 +2367,11 @@ Tenant Admin (Clientes)
 ### Mejora: Detalle de transacciones del reporte mensual (mes)
 
 #### Contexto
-- El reporte de ventas "Mes" mostraba el detalle de transacciones con problemas de UI: solapamiento de columnas, sin agrupación por orden, y números con demasiados ceros decimales.
+- El reporte de ventas "Mes" mostraba el detalle de transacciones con problemas de UI: solapamiento de columnas, sin agrupaciï¿½n por orden, y nï¿½meros con demasiados ceros decimales.
 
 #### Cambios (frontend)
 - **`SalesReportsPage.tsx`**:
-  - La tabla de detalle de transacciones ahora **agrupa las líneas por orden** (orden, estado, fecha, cliente, departamento en header de grupo; líneas detalladas debajo con SKU, producto, cant., precio, total; subtotal por orden al final).
+  - La tabla de detalle de transacciones ahora **agrupa las lï¿½neas por orden** (orden, estado, fecha, cliente, departamento en header de grupo; lï¿½neas detalladas debajo con SKU, producto, cant., precio, total; subtotal por orden al final).
   - Anchos de columna recalculados para que no se solapen (suman 100%).
   - Se usa `toNumber()` + `formatInteger()`/`money()` para formatear cantidades y montos, evitando ceros superpuestos.
 
@@ -2381,7 +2381,7 @@ Tenant Admin (Clientes)
 ### Contexto
 - Los administradores de sucursal (BRANCH_ADMIN) ahora pueden crear vendedores (BRANCH_SELLER) 
   asignados a su propia sucursal, sin necesidad de elevar permisos a Tenant Admin.
-- Antes: solo usuarios con `admin:users:manage` (Tenant Admin / Platform Admin) podían acceder a 
+- Antes: solo usuarios con `admin:users:manage` (Tenant Admin / Platform Admin) podï¿½an acceder a 
   `/api/v1/admin/users` y crear usuarios con cualquier rol.
 
 ### Cambios
@@ -2391,10 +2391,10 @@ Tenant Admin (Clientes)
 - `ensureSystemRoles.ts`: el rol `BRANCH_ADMIN` ahora recibe `admin:users:manage-branch`.
 - `admin.ts`:
   - `POST /api/v1/admin/users`: accesible con `admin:users:manage` (Tenant Admin, acceso completo) 
-    o `admin:users:manage-branch` (Branch Admin). Branch Admin está restringido a:
-    - Asignar únicamente el rol `BRANCH_SELLER` (cualquier otro rol ? `403`).
-    - `warehouseId` forzado al almacén asignado del Branch Admin (se ignora el enviado).
-    - Si no se envía `roleIds`, se asigna `BRANCH_SELLER` automáticamente.
+    o `admin:users:manage-branch` (Branch Admin). Branch Admin estï¿½ restringido a:
+    - Asignar ï¿½nicamente el rol `BRANCH_SELLER` (cualquier otro rol ? `403`).
+    - `warehouseId` forzado al almacï¿½n asignado del Branch Admin (se ignora el enviado).
+    - Si no se envï¿½a `roleIds`, se asigna `BRANCH_SELLER` automï¿½ticamente.
   - `GET /api/v1/admin/users`: Branch Admin ve solo usuarios de su `warehouseId`.
   - `PATCH /api/v1/admin/users/:id/status` y `POST /api/v1/admin/users/:id/reset-password`: 
     Branch Admin solo puede actuar sobre usuarios de su `warehouseId` (404 si no pertenece).
@@ -2402,23 +2402,23 @@ Tenant Admin (Clientes)
 
 #### Frontend
 - `AppRouter.tsx`: la ruta `/admin/users` ahora acepta `admin:users:manage` **o** `admin:users:manage-branch` 
-  (`requireAll={false}`); se eliminó `denyPermissionCodes=['scope:branch']`.
+  (`requireAll={false}`); se eliminï¿½ `denyPermissionCodes=['scope:branch']`.
 - `UsersPage.tsx`:
-  - Branch Admin solo ve el rol `BRANCH_SELLER` en el formulario de creación (radio disabled).
-  - Se muestra el nombre de la sucursal en el formulario de creación.
+  - Branch Admin solo ve el rol `BRANCH_SELLER` en el formulario de creaciï¿½n (radio disabled).
+  - Se muestra el nombre de la sucursal en el formulario de creaciï¿½n.
   - Se ocultan los botones "Roles" y "Empresas" para Branch Admin.
-  - Auto-selección del rol `BRANCH_SELLER` al abrir el formulario.
+  - Auto-selecciï¿½n del rol `BRANCH_SELLER` al abrir el formulario.
 
 #### Seed
 - `seed.ts`: `permissionSpecs` incluye `admin:users:manage-branch`; `branchAdminPerms` lo asigna a `BRANCH_ADMIN`.
 - Usuario demo: `branch.scz@demo.local` (BRANCH_ADMIN en WH-03 Santa Cruz).
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en backend y frontend.
-- No se requiere migración (el permiso se crea/actualiza vía `ensureSystemRoles` al iniciar el servidor).
+- No se requiere migraciï¿½n (el permiso se crea/actualiza vï¿½a `ensureSystemRoles` al iniciar el servidor).
 
-### Fix: navegación lateral
-- `useNavigation.ts`: agregado `else if` para mostrar "Sistema > Usuarios" en el menú lateral 
+### Fix: navegaciï¿½n lateral
+- `useNavigation.ts`: agregado `else if` para mostrar "Sistema > Usuarios" en el menï¿½ lateral 
   para usuarios con `admin:users:manage-branch` (BRANCH_ADMIN). Antes el grupo "Sistema" 
   era exclusivo de `isTenantAdmin`.
 
@@ -2428,59 +2428,59 @@ Tenant Admin (Clientes)
 ### Contexto
 - El vendedor de sucursal (BRANCH_SELLER) creado por el Branch Admin necesita permisos restrictivos:
   no debe mover stock, ver kardex ni el flujo de lotes, y al procesar cotizaciones debe ser 
-  seleccionado automáticamente como vendedor encargado.
+  seleccionado automï¿½ticamente como vendedor encargado.
 
 ### Cambios
 
 #### Backend
-- Ningún cambio (las restricciones se aplican en la UI; el backend ya valida permisos correctamente).
+- Ningï¿½n cambio (las restricciones se aplican en la UI; el backend ya valida permisos correctamente).
 
 #### Frontend
 - **`InventoryPage.tsx`**:
   - Nueva variable `canOperateStock` = `stock:move` OR `stock:manage`.
   - `canSeeBatchFlow` ahora requiere `canOperateStock` (BRANCH_SELLER no ve "Ver flujo" de lotes).
   - `canEditWarehouse` ahora requiere `canOperateStock` (BRANCH_SELLER no puede cambiar ubicaciones).
-  - Botón "Kardex" oculto para usuarios sin `canOperateStock`.
+  - Botï¿½n "Kardex" oculto para usuarios sin `canOperateStock`.
 - **`QuotesPage.tsx`**:
-  - Al abrir el modal de "Procesar cotización", si el usuario es BRANCH_SELLER, el `processSellerId` 
+  - Al abrir el modal de "Procesar cotizaciï¿½n", si el usuario es BRANCH_SELLER, el `processSellerId` 
     se preselecciona como el usuario actual.
-  - El `Select` de "Vendedor encargado" muestra únicamente al usuario actual (disabled) para 
-    BRANCH_SELLER; para otros roles mantiene el comportamiento anterior (asignación automática + lista).
+  - El `Select` de "Vendedor encargado" muestra ï¿½nicamente al usuario actual (disabled) para 
+    BRANCH_SELLER; para otros roles mantiene el comportamiento anterior (asignaciï¿½n automï¿½tica + lista).
 
 ---
 
-## **[02 Sep 2026] Fix: cross-city batch selection en procesamiento de cotización**
+## **[02 Sep 2026] Fix: cross-city batch selection en procesamiento de cotizaciï¿½n**
 
 ### Objetivo alcanzado
-- **Bug grave**: Al procesar una cotización (`POST /api/v1/sales/quotes/:id/process`) para un cliente de una sucursal (ej. Tarija), se podía seleccionar y reservar stock de un lote perteneciente a otra sucursal (ej. La Paz). Esto causaba desajustes en balances: el stock salía del almacén origen (La Paz) pero la reserva/recepción se calculaba para la sucursal del cliente (Tarija).
-- La causa era que el `locationId` de la cotización (o el enviado por el cliente) se usaba directamente como filtro de ubicación (`scopeLoc`) sin validar que perteneciera a la misma ciudad que el cliente. El endpoint `available-batches` tenía el mismo problema.
+- **Bug grave**: Al procesar una cotizaciï¿½n (`POST /api/v1/sales/quotes/:id/process`) para un cliente de una sucursal (ej. Tarija), se podï¿½a seleccionar y reservar stock de un lote perteneciente a otra sucursal (ej. La Paz). Esto causaba desajustes en balances: el stock salï¿½a del almacï¿½n origen (La Paz) pero la reserva/recepciï¿½n se calculaba para la sucursal del cliente (Tarija).
+- La causa era que el `locationId` de la cotizaciï¿½n (o el enviado por el cliente) se usaba directamente como filtro de ubicaciï¿½n (`scopeLoc`) sin validar que perteneciera a la misma ciudad que el cliente. El endpoint `available-batches` tenï¿½a el mismo problema.
 
 ### Backend (`backend/src/adapters/http/routes/salesQuotes.ts`)
 
-**`POST /api/v1/sales/quotes/:id/process`** (línea ~1020):
+**`POST /api/v1/sales/quotes/:id/process`** (lï¿½nea ~1020):
 - Se calcula `custCity` (ciudad del cliente en uppercase) antes de validar el `chosenLocationId`.
-- Al buscar el `chosenLocation`, ahora también se selecciona `warehouse.city`.
-- Si `locCity !== custCity` (la ubicación pertenece a otra ciudad), retorna `400` rechazando el procesamiento.
+- Al buscar el `chosenLocation`, ahora tambiï¿½n se selecciona `warehouse.city`.
+- Si `locCity !== custCity` (la ubicaciï¿½n pertenece a otra ciudad), retorna `400` rechazando el procesamiento.
 - El chequeo de `branchCity` (sucursal del usuario vs ciudad del cliente) ahora reutiliza `custCity` ya calculado.
 
-**`GET /api/v1/sales/quotes/:id/available-batches`** (línea ~500):
-- Si la cotización tiene `locationId`, se verifica que la ubicación pertenezca a la ciudad del cliente. Si no coincide (o la ubicación no existe), se ignora y se usa el filtrado por ciudad del cliente como respaldo.
+**`GET /api/v1/sales/quotes/:id/available-batches`** (lï¿½nea ~500):
+- Si la cotizaciï¿½n tiene `locationId`, se verifica que la ubicaciï¿½n pertenezca a la ciudad del cliente. Si no coincide (o la ubicaciï¿½n no existe), se ignora y se usa el filtrado por ciudad del cliente como respaldo.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en backend (`npx tsc --noEmit`).
 - Sin migraciones Prisma nuevas.
 
 
-## **[29 Sep 2026] Reporte de ventas mensual — detalle de transacciones + migración ciudad?departamento**
+## **[29 Sep 2026] Reporte de ventas mensual ï¿½ detalle de transacciones + migraciï¿½n ciudad?departamento**
 
 ### Contexto
-- Se migraron todos los reportes de ventas de agrupación por ciudad a **departamento**.
-- Se agregó una nueva tabla de detalle de transacciones (líneas de venta) al reporte mensual, con separación por almacén y departamento, subtotales por orden y totales por sucursal.
-- El detalle también se incluye en los reportes exportados (Excel y PDF/email).
+- Se migraron todos los reportes de ventas de agrupaciï¿½n por ciudad a **departamento**.
+- Se agregï¿½ una nueva tabla de detalle de transacciones (lï¿½neas de venta) al reporte mensual, con separaciï¿½n por almacï¿½n y departamento, subtotales por orden y totales por sucursal.
+- El detalle tambiï¿½n se incluye en los reportes exportados (Excel y PDF/email).
 
 ### Bug corregido
-- El endpoint `monthly-details` retornaba error 500 (`syntax error at or near "FROM"`) por una **coma trailing** después de `w.name as "warehouseName"` antes del `FROM` en la query SQL. Esto provocaba que la tabla de detalle nunca se mostrara en pantalla ni en exports.
-- También faltaba `c.department as "customerDepartment"` en el SELECT, necesario para la columna de departamento del cliente.
+- El endpoint `monthly-details` retornaba error 500 (`syntax error at or near "FROM"`) por una **coma trailing** despuï¿½s de `w.name as "warehouseName"` antes del `FROM` en la query SQL. Esto provocaba que la tabla de detalle nunca se mostrara en pantalla ni en exports.
+- Tambiï¿½n faltaba `c.department as "customerDepartment"` en el SELECT, necesario para la columna de departamento del cliente.
 
 ### Cambios
 
@@ -2488,38 +2488,38 @@ Tenant Admin (Clientes)
 - **`GET /api/v1/reports/sales/monthly-details`**: corregida query SQL (removida coma trailing, agregada columna `c.department as "customerDepartment"`).
 
 #### Frontend (`frontend/src/pages/reports/SalesReportsPage.tsx`)
-- Tab `CITIES` ? `DEPARTMENTS` (título, queries, labels, tabla, exports).
+- Tab `CITIES` ? `DEPARTMENTS` (tï¿½tulo, queries, labels, tabla, exports).
 - Drill-down por ciudad ? por departamento (`deliveryDepartment` param).
-- Título context-aware: tenant admin ? "Reporte de ventas general"; sucursal ? "Reporte de ventas sucursal {name}".
+- Tï¿½tulo context-aware: tenant admin ? "Reporte de ventas general"; sucursal ? "Reporte de ventas sucursal {name}".
 - Agregados estados de carga/error para `monthlyDetailsQuery`.
-- Tabla de detalle mensual: separación por almacén, sub-agrupación por departamento (cuando aplica), ordenes agrupadas con subtotales, totales por sucursal, formateo numérico con `toNumber()` + `formatInteger()`/`money()`.
-- Export Excel: hoja "Detalle transacciones" con datos agrupados por almacén y orden.
+- Tabla de detalle mensual: separaciï¿½n por almacï¿½n, sub-agrupaciï¿½n por departamento (cuando aplica), ordenes agrupadas con subtotales, totales por sucursal, formateo numï¿½rico con `toNumber()` + `formatInteger()`/`money()`.
+- Export Excel: hoja "Detalle transacciones" con datos agrupados por almacï¿½n y orden.
 - Export PDF y email: `SalesMonthDocument` ahora acepta `detailItems` y renderiza la tabla de detalle.
 
 #### Frontend (`frontend/src/components/reports/SalesMonthDocument.tsx`)
-- Agregado `detailItems` opcional; renderiza tabla de transacciones agrupada por almacén (y departamento cuando aplica) con subtotales y totales.
+- Agregado `detailItems` opcional; renderiza tabla de transacciones agrupada por almacï¿½n (y departamento cuando aplica) con subtotales y totales.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend y backend.
 - Build OK en frontend.
 - Backend y frontend containers reiniciados.
 
 
-## **[30 Sep 2026] Contraer/expandir grupos de almacén en detalle de transacciones (reporte Mensual)**
+## **[30 Sep 2026] Contraer/expandir grupos de almacï¿½n en detalle de transacciones (reporte Mensual)**
 
 ### Contexto
-- En el reporte Mensual, la tabla de detalle de transacciones puede contener muchas filas agrupadas por almacén. Se agregó la opción de **contraer/expandir** cada grupo de almacén para facilitar la navegación.
+- En el reporte Mensual, la tabla de detalle de transacciones puede contener muchas filas agrupadas por almacï¿½n. Se agregï¿½ la opciï¿½n de **contraer/expandir** cada grupo de almacï¿½n para facilitar la navegaciï¿½n.
 
 ### Cambios
 
 #### Frontend (`frontend/src/pages/reports/SalesReportsPage.tsx`)
-- Agregado `collapsedWarehouses` (`Set<string>`) en state para trackear grupos contraídos.
-- Header de cada grupo de almacén ahora es clicable: muestra `ChevronDownIcon` que rota según estado.
-- El total del almacén se muestra siempre en el header (visible incluso cuando está contraído).
-- El contenido detallado (tablas por departamento/orden) se muestra/oculta según el estado de colapso.
+- Agregado `collapsedWarehouses` (`Set<string>`) en state para trackear grupos contraï¿½dos.
+- Header de cada grupo de almacï¿½n ahora es clicable: muestra `ChevronDownIcon` que rota segï¿½n estado.
+- El total del almacï¿½n se muestra siempre en el header (visible incluso cuando estï¿½ contraï¿½do).
+- El contenido detallado (tablas por departamento/orden) se muestra/oculta segï¿½n el estado de colapso.
 - Importado `ChevronDownIcon` desde `@heroicons/react/24/outline`.
 
-### Operación
+### Operaciï¿½n
 - TypeScript check OK en frontend.
 - Build OK en frontend.
 - Frontend container reiniciado.
@@ -2529,29 +2529,29 @@ Tenant Admin (Clientes)
 ## **[02 Oct 2026] Nuevo reporte: Reporte Mensual de Sucursal (tab BRANCH)**
 
 ### Contexto
-- Se necesitaba un reporte consolidado por sucursal para presentar a gerencia, que muestre: total de facturación, clientes con sus órdenes y montos, productos vendidos con sus presentaciones, unidades totales vendidas y productos distintos.
+- Se necesitaba un reporte consolidado por sucursal para presentar a gerencia, que muestre: total de facturaciï¿½n, clientes con sus ï¿½rdenes y montos, productos vendidos con sus presentaciones, unidades totales vendidas y productos distintos.
 
 ### Cambios
 
 #### Backend (`backend/src/adapters/http/routes/salesReports.ts`)
 - Nuevo endpoint: `GET /api/v1/reports/sales/branch-monthly-summary`.
-- Query params: `from`, `to`, `status`, `warehouseId`, `locationId` (mismo esquema que reportes existentes; respeta branch-scoping vía `resolveBranchWarehouseId` y department-scoping vía `branchDepartmentsOf`).
+- Query params: `from`, `to`, `status`, `warehouseId`, `locationId` (mismo esquema que reportes existentes; respeta branch-scoping vï¿½a `resolveBranchWarehouseId` y department-scoping vï¿½a `branchDepartmentsOf`).
 - Response: `{ summary, customers, products }`:
   - `summary`: `totalRevenue`, `totalOrders`, `totalUnits`, `distinctCustomers`, `distinctProducts`.
   - `customers[]`: `customerId`, `customerName`, `city`, `department`, `ordersCount`, `quantity`, `amount`.
   - `products[]`: `productId`, `sku`, `productName`, `presentationId`, `presentationName`, `quantity`, `amount`.
-- Reutiliza el patrón `loc_match` (lateral join) de los reportes existentes para el filtrado de `warehouseId`/`locationId`.
+- Reutiliza el patrï¿½n `loc_match` (lateral join) de los reportes existentes para el filtrado de `warehouseId`/`locationId`.
 
 #### Frontend (`frontend/src/pages/reports/SalesReportsPage.tsx`)
 - Nuevo tab `BRANCH` en `ReportTab` type.
-- Función `fetchSalesBranchMonthlySummary()` que llama al nuevo endpoint.
+- Funciï¿½n `fetchSalesBranchMonthlySummary()` que llama al nuevo endpoint.
 - Query `branchMonthlyQuery` habilitada solo cuando `tab === 'BRANCH'`.
-- Título del reporte: `Reporte mensual sucursal - {warehouseName} ({period})` o `Reporte mensual general ({period})`.
-- Render del tab `BRANCH`: 5 KPI cards (facturación, órdenes, unidades, clientes, productos distintos), gráfico de barras de top clientes, tabla de ranking de clientes (con órdenes, unidades, total), tabla de productos/presentaciones (con SKU, producto, presentación, unidades, total).
-- Branch-scoped: el `useEffect` fuerza `warehouseId` al almacén propio del usuario; `<Select>` sucursal disabled.
+- Tï¿½tulo del reporte: `Reporte mensual sucursal - {warehouseName} ({period})` o `Reporte mensual general ({period})`.
+- Render del tab `BRANCH`: 5 KPI cards (facturaciï¿½n, ï¿½rdenes, unidades, clientes, productos distintos), grï¿½fico de barras de top clientes, tabla de ranking de clientes (con ï¿½rdenes, unidades, total), tabla de productos/presentaciones (con SKU, producto, presentaciï¿½n, unidades, total).
+- Branch-scoped: el `useEffect` fuerza `warehouseId` al almacï¿½n propio del usuario; `<Select>` sucursal disabled.
 
 #### Frontend (`frontend/src/components/reports/SalesBranchDocument.tsx`)
-- Nuevo componente de documento para PDF: KPIs grid + gráfico de barras top clientes + tabla clientes + tabla productos/presentaciones.
+- Nuevo componente de documento para PDF: KPIs grid + grï¿½fico de barras top clientes + tabla clientes + tabla productos/presentaciones.
 - Props: `{ title, from, to, currency, statusLabel, warehouseName, summary, customers, products }`.
 
 #### Frontend (`frontend/src/components/reports/index.ts`)
@@ -2561,9 +2561,9 @@ Tenant Admin (Clientes)
 #### Exportaciones
 - PDF: `handleExportPdf` con caso `tab === 'BRANCH'` que renderiza `SalesBranchDocument`.
 - Excel: `handleExportExcel` con caso `tab === 'BRANCH'` que genera 3 hojas (Resumen, Clientes, Productos) + hoja Meta.
-- Email: `emailMutation` con caso `tab === 'BRANCH'` que genera el blob de `SalesBranchDocument` y lo envía.
+- Email: `emailMutation` con caso `tab === 'BRANCH'` que genera el blob de `SalesBranchDocument` y lo envï¿½a.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` OK en backend.
 - `npx tsc --noEmit` OK en frontend.
 - `npm run build` OK en frontend.
@@ -2574,34 +2574,46 @@ Tenant Admin (Clientes)
 ## **[02 Oct 2026] Fix: rango de fechas inclusivo + layout PDF + dark mode**
 
 ### Contexto
-- El rango de fechas `to` era exclusivo en el backend (`createdAt < to`), por lo que seleccionar `to: 30/09/2026` excluía todas las ventas del día 30.
-- El reporte mensual de sucursal (tab BRANCH) exportado a PDF tenía un layout de 2-columnas donde la tabla de clientes quedaba muy delgada.
-- Las tablas inline del frontend no tenían clases de dark mode, causando bajo contraste en modo oscuro.
+- El rango de fechas `to` era exclusivo en el backend (`createdAt < to`), por lo que seleccionar `to: 30/09/2026` excluï¿½a todas las ventas del dï¿½a 30.
+- El reporte mensual de sucursal (tab BRANCH) exportado a PDF tenï¿½a un layout de 2-columnas donde la tabla de clientes quedaba muy delgada.
+- Las tablas inline del frontend no tenï¿½an clases de dark mode, causando bajo contraste en modo oscuro.
 
 ### Cambios
 
-#### Backend — sin cambios
-- El backend mantiene `to` como exclusivo (`<`), pero el frontend ahora envía `to` con `T23:59:59.999`, logrando el efecto de fecha inclusiva.
+#### Backend ï¿½ sin cambios
+- El backend mantiene `to` como exclusivo (`<`), pero el frontend ahora envï¿½a `to` con `T23:59:59.999`, logrando el efecto de fecha inclusiva.
 
 #### Frontend (`frontend/src/pages/reports/SalesReportsPage.tsx`)
 - Nuevas funciones helper:
-  - `endOfMonth(d: Date)`: devuelve el último día del mes a las 23:59:59.999.
+  - `endOfMonth(d: Date)`: devuelve el ï¿½ltimo dï¿½a del mes a las 23:59:59.999.
   - `toApiFrom(dateStr)`: convierte `YYYY-MM-DD` ? `YYYY-MM-DDT00:00:00.000`.
   - `toApiTo(dateStr)`: convierte `YYYY-MM-DD` ? `YYYY-MM-DDT23:59:59.999`.
 - Default `to` cambiado de `startOfNextMonth` a `endOfMonth`.
 - "Reset mes" usa `endOfMonth` en lugar de `startOfNextMonth`.
 - Todas las funciones `fetch*` pasan `from` y `to` por `toApiFrom`/`toApiTo` antes de enviar al backend.
-- Layout del tab BRANCH: KPIs grid ? gráfico barra top clientes ? tabla ranking clientes ? tabla productos/presentaciones (todo full-width, apilado verticalmente).
+- Layout del tab BRANCH: KPIs grid ? grï¿½fico barra top clientes ? tabla ranking clientes ? tabla productos/presentaciones (todo full-width, apilado verticalmente).
   - Clases `dark:` agregadas a todas las tablas y contenedores del tab BRANCH para soporte de modo oscuro.
 
-### Operación
+### Operaciï¿½n
 - `npx tsc --noEmit` limpio en backend y frontend.
 - `npm run build` OK en frontend.
 - Docker rebuild exitoso (`backend-farmasnt-dev` + `frontend-farmasnt-dev` healthy).
-- Documentación actualizada: `API_REFERENCE.md`, `ARCHITECTURE.md`, `AGENTS.md`, `bitacora.md`.
+- Documentaciï¿½n actualizada: `API_REFERENCE.md`, `ARCHITECTURE.md`, `AGENTS.md`, `bitacora.md`.
 
-### Cambios en documentación
+### Cambios en documentaciï¿½n
 - **`API_REFERENCE.md`**: endpoint `branch-monthly-summary` documenta ahora `from` incluyivo (`T00:00:00`) y `to` con `T23:59:59.999`; nota de filtrado de fechas actualizada.
-- **`ARCHITECTURE.md`**: línea 308 — nota de filtrado de fechas actualizada para reflejar el nuevo comportamiento inclusivo.
-- **`AGENTS.md`**: línea 102 — convención de fechas actualizada (`from` inclusivo 00:00:00, `to` inclusivo 23:59:59, helpers `toApiFrom`/`toApiTo`).
+- **`ARCHITECTURE.md`**: lï¿½nea 308 ï¿½ nota de filtrado de fechas actualizada para reflejar el nuevo comportamiento inclusivo.
+- **`AGENTS.md`**: lï¿½nea 102 ï¿½ convenciï¿½n de fechas actualizada (`from` inclusivo 00:00:00, `to` inclusivo 23:59:59, helpers `toApiFrom`/`toApiTo`).
 - **`bitacora.md`**: entrada agregada.
+
+
+## [09 Dic 2026] Rol `PROVIDER_STAFF` (Encargado de Proveedor) y asignaciÃ³n de almacÃ©n en usuarios
+
+### Contexto
+- Nuevo rol de sistema `PROVIDER_STAFF` ("Encargado de Proveedor"): `scope:branch` con almacÃ©n asignado obligatorio de tipo `PROVIDER` (validado en backend/admin). Permisos: `catalog:read`, `catalog:write`, `stock:read`, `stock:manage`, `stock:move`, `stock:deliver`, `report:stock:read`.
+- Objetivo: permitir aumentar/ajustar lotes en Productos e Inventario solo del almacÃ©n proveedor asignado, y atender solicitudes/movimientos con origen en ese almacÃ©n, sin alterar el protocolo de solicitud/atenciÃ³n/recepciÃ³n.
+
+### Cambios
+- **Backend**: `ensureSystemRoles.ts` crea/asegura rol `PROVIDER_STAFF`; `admin.ts` valida almacÃ©n `PROVIDER` al crear/asignar roles/warehouse (`PUT /api/v1/admin/users/:id/warehouse`), rechaza dejar sin almacÃ©n si tiene `PROVIDER_STAFF`; `products.ts` restringe creaciÃ³n de lotes/stock inicial IN al almacÃ©n del actor cuando aplica scope branch; reglas de inventario/movimientos alineadas al almacÃ©n propio del usuario con scope.
+- **Frontend**: `usePermissions` expone `isProviderStaff`; `UsersPage.tsx` permite asignar almacÃ©n (filtra `PROVIDER` para `PROVIDER_STAFF`) y editar almacÃ©n; `RolesPage.tsx` muestra permisos granulares (incluye `scope:branch`, `stock:manage/deliver/report:stock:read`, permisos de ventas/admin ampliados).
+- **Docs**: `API_REFERENCE.md` y `ARCHITECTURE.md` actualizados con `PROVIDER_STAFF`.

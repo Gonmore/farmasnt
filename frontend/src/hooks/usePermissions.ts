@@ -87,6 +87,7 @@ export function usePermissions() {
   const isBranchAdmin = data?.roles.some((r) => r.code === 'BRANCH_ADMIN') ?? false;
   const isBranchSeller = data?.roles.some((r) => r.code === 'BRANCH_SELLER') ?? false;
   const isBranchProvider = data?.roles.some((r) => r.code === 'BRANCH_PROVIDER') ?? false;
+  const isProviderStaff = data?.roles.some((r) => r.code === 'PROVIDER_STAFF') ?? false;
   const warehouseType = data?.user?.warehouse?.type ?? null;
 
   return {
@@ -115,6 +116,7 @@ export function usePermissions() {
     isBranchAdmin,
     isBranchSeller,
     isBranchProvider,
+    isProviderStaff,
     
     // State
     isLoading,
