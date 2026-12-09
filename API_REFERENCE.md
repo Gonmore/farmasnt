@@ -3296,7 +3296,7 @@ Response 200
     "distinctProducts": 24
   },
   "customers": [
-    { "customerId": "uuid", "customerName": "Farmacia ABC", "city": "La Paz", "department": "La Paz", "ordersCount": 8, "quantity": "150", "amount": "12500.00" }
+    { "customerId": "uuid", "customerName": "Farmacia ABC", "department": "La Paz", "ordersCount": 8, "quantity": "150", "amount": "12500.00", "paidOrdersCount": 7, "lastPaidAt": "2026-12-09T12:00:00.000Z", "paymentModes": "CASH,TRANSFER", "hasAnyReceipt": true, "hasPartial": false }
   ],
   "products": [
     { "productId": "uuid", "sku": "PROD-001", "productName": "Paracetamol 500mg", "presentationId": "uuid", "presentationName": "Caja 30 u.", "quantity": "600", "amount": "3000.00" }

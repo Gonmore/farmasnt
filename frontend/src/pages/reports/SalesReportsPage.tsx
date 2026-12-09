@@ -108,6 +108,11 @@ type SalesBranchCustomerItem = {
   ordersCount: number
   quantity: string
   amount: string
+  paidOrdersCount: number
+  lastPaidAt: string | null
+  paymentModes: string | null
+  hasAnyReceipt: boolean
+  hasPartial: boolean
 }
 
 type SalesBranchProductItem = {
@@ -1690,20 +1695,24 @@ export function SalesReportsPage() {
                { 'Productos distintos': summary.distinctProducts },
              ],
            },
-           {
-             name: 'Clientes',
-             rows: data.customers
-               .slice()
-               .sort((a, b) => toNumber(b.amount) - toNumber(a.amount))
-               .map((c) => ({
-                 Cliente: c.customerName,
-                 Ciudad: c.city ?? '-',
-                 Departamento: c.department ?? '-',
-                 Órdenes: c.ordersCount,
-                 Unidades: formatInteger(toNumber(c.quantity)),
-                 [`Total (${currency})`]: money(toNumber(c.amount)),
-               })),
-           },
+          {
+            name: 'Clientes',
+            rows: data.customers
+              .slice()
+              .sort((a, b) => toNumber(b.amount) - toNumber(a.amount))
+              .map((c) => ({
+                Cliente: c.customerName,
+                Departamento: c.department ?? '-',
+                'Órdenes': c.ordersCount,
+                Unidades: formatInteger(toNumber(c.quantity)),
+                [`Total (${currency})`]: money(toNumber(c.amount)),
+                'Pagado (órdenes)': `${c.paidOrdersCount ?? 0}/${c.ordersCount}`,
+                'Fecha pago (última)': c.lastPaidAt ? new Date(c.lastPaidAt).toLocaleDateString('es-BO') : '-',
+                'Forma(s) pago': c.paymentModes?.trim() ? c.paymentModes : '-',
+                'Comprobante': c.hasAnyReceipt ? 'Sí' : 'No',
+                'Pagos parciales': c.hasPartial ? 'Sí' : 'No',
+              })),
+          },
            {
              name: 'Productos',
              rows: data.products

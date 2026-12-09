@@ -976,7 +976,20 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
           ))
       `
 
-      const customerRows = await db.$queryRaw<SalesBranchCustomerRow[]>`
+      const customerRows = await db.$queryRaw<Array<{
+        customerId: string
+        customerName: string
+        city: string | null
+        department: string | null
+        ordersCount: bigint | number
+        quantity: string | null
+        amount: string | null
+        paidOrdersCount: bigint | number
+        lastPaidAt: Date | null
+        paymentModes: string | null
+        hasAnyReceipt: boolean | null
+        hasPartial: boolean | null
+      }>>`
         SELECT
           c.id as "customerId",
           c.name as "customerName",
@@ -984,7 +997,49 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
           c."department" as "department",
           count(distinct so.id) as "ordersCount",
           sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity ELSE COALESCE(loc_match."matchedQty", 0) END)::text as "quantity",
-          sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity * sol."unitPrice" ELSE COALESCE(loc_match."matchedQty", 0) * sol."unitPrice" END)::text as "amount"
+          sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity * sol."unitPrice" ELSE COALESCE(loc_match."matchedQty", 0) * sol."unitPrice" END)::text as "amount",
+          count(distinct CASE WHEN so."paidAt" IS NOT NULL THEN so.id END) as "paidOrdersCount",
+          max(so."paidAt") as "lastPaidAt",
+          (
+            SELECT string_agg(DISTINCT pm."paymentMode", ', ' ORDER BY pm."paymentMode")
+            FROM "SalesOrderPayment" pm
+            JOIN "SalesOrder" so2 ON so2.id = pm."salesOrderId"
+            WHERE so2."tenantId" = ${tenantId}
+              AND so2."customerId" = c.id
+              AND (${from ?? null}::timestamptz IS NULL OR so2."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so2."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so2.status = ${status ?? null}::"SalesOrderStatus")
+          ) as "paymentModes",
+          EXISTS (
+            SELECT 1
+            FROM "SalesOrder" so3
+            LEFT JOIN "SalesOrderPayment" pm2 ON pm2."salesOrderId" = so3.id
+            WHERE so3."tenantId" = ${tenantId}
+              AND so3."customerId" = c.id
+              AND (${from ?? null}::timestamptz IS NULL OR so3."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so3."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so3.status = ${status ?? null}::"SalesOrderStatus")
+              AND (
+                so3."paymentReceiptPhotoUrl" IS NOT NULL
+                OR so3."paymentReceiptPhotoKey" IS NOT NULL
+                OR (so3."paymentReceiptRef" IS NOT NULL AND btrim(so3."paymentReceiptRef") <> '')
+                OR pm2."paymentReceiptPhotoUrl" IS NOT NULL
+                OR pm2."paymentReceiptPhotoKey" IS NOT NULL
+                OR (pm2."paymentReceiptRef" IS NOT NULL AND btrim(pm2."paymentReceiptRef") <> '')
+              )
+          ) as "hasAnyReceipt",
+          EXISTS (
+            SELECT 1
+            FROM "SalesOrder" so4
+            WHERE so4."tenantId" = ${tenantId}
+              AND so4."customerId" = c.id
+              AND (${from ?? null}::timestamptz IS NULL OR so4."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so4."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so4.status = ${status ?? null}::"SalesOrderStatus")
+              AND (
+                (SELECT count(*) FROM "SalesOrderPayment" pcount WHERE pcount."salesOrderId" = so4.id) > 1
+              )
+          ) as "hasPartial"
         FROM "SalesOrder" so
         JOIN "Customer" c
           ON c.id = so."customerId"
@@ -1103,6 +1158,11 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
           ordersCount: Number(r.ordersCount),
           quantity: r.quantity ?? '0',
           amount: r.amount ?? '0',
+          paidOrdersCount: Number(r.paidOrdersCount ?? 0),
+          lastPaidAt: r.lastPaidAt ? r.lastPaidAt.toISOString() : null,
+          paymentModes: r.paymentModes ?? null,
+          hasAnyReceipt: Boolean(r.hasAnyReceipt),
+          hasPartial: Boolean(r.hasPartial),
         })),
         products: productRows.map((r) => ({
           productId: r.productId,

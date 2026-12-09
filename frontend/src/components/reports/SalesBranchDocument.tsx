@@ -19,6 +19,11 @@ export type SalesBranchCustomerItem = {
   ordersCount: number
   quantity: string
   amount: string
+  paidOrdersCount: number
+  lastPaidAt: string | null
+  paymentModes: string | null
+  hasAnyReceipt: boolean
+  hasPartial: boolean
 }
 
 export type SalesBranchProductItem = {
@@ -52,6 +57,15 @@ function toNumber(value: string | number | null | undefined): number {
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0
   const n = Number(value)
   return Number.isFinite(n) ? n : 0
+}
+
+function fmtDate(iso: string | null): string {
+  if (!iso) return '-'
+  try {
+    return new Date(iso).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  } catch {
+    return iso
+  }
 }
 
 export function SalesBranchDocument({ title, from, to, currency, statusLabel, warehouseName, summary, customers, products }: Props) {
@@ -123,36 +137,50 @@ export function SalesBranchDocument({ title, from, to, currency, statusLabel, wa
       </div>
 
       <div className="mb-8">
-        <div className="mb-4 text-lg font-bold tracking-tight">Ranking de clientes</div>
-        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-5">
-          <table className="w-full table-fixed border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
-                <th className="px-3 py-2">Cliente</th>
-                <th className="px-3 py-2">Ciudad</th>
-                <th className="px-3 py-2">Departamento</th>
-                <th className="px-3 py-2 text-right">Órdenes</th>
-                <th className="px-3 py-2 text-right">Unidades</th>
-                <th className="px-3 py-2 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {customers
-                .slice()
-                .sort((a, b) => toNumber(b.amount) - toNumber(a.amount))
-                .map((item) => (
+      <div className="mb-4 text-lg font-bold tracking-tight">Ranking de clientes</div>
+      <div className="rounded-2xl border border-slate-200 bg-white px-4 py-5">
+        <table className="w-full table-fixed border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+              <th className="px-3 py-2">Cliente</th>
+              <th className="px-3 py-2">Departamento</th>
+              <th className="px-3 py-2 text-right">Órdenes</th>
+              <th className="px-3 py-2 text-right">Unidades</th>
+              <th className="px-3 py-2 text-right">Total</th>
+              <th className="px-3 py-2">Pagado (órdenes)</th>
+              <th className="px-3 py-2">Fecha pago (última)</th>
+              <th className="px-3 py-2">Forma(s) pago</th>
+              <th className="px-3 py-2">Comprobante</th>
+              <th className="px-3 py-2">Pagos parciales</th>
+            </tr>
+          </thead>
+          <tbody>
+            {customers
+              .slice()
+              .sort((a, b) => toNumber(b.amount) - toNumber(a.amount))
+              .map((item) => {
+                const paidCount = item.paidOrdersCount ?? 0
+                const paidLabel = `${paidCount}/${item.ordersCount}`
+                const hasPartial = item.hasPartial ?? false
+                const hasReceipt = item.hasAnyReceipt ?? false
+                return (
                   <tr key={item.customerId} className="border-b border-slate-100 align-top">
                     <td className="px-3 py-3 font-medium">{item.customerName}</td>
-                    <td className="px-3 py-3">{item.city ?? '-'}</td>
                     <td className="px-3 py-3">{item.department ?? '-'}</td>
                     <td className="px-3 py-3 text-right tabular-nums">{formatInteger(item.ordersCount)}</td>
                     <td className="px-3 py-3 text-right tabular-nums">{formatInteger(toNumber(item.quantity))}</td>
                     <td className="px-3 py-3 text-right font-semibold text-emerald-700 tabular-nums">{money(toNumber(item.amount))} {currency}</td>
+                    <td className="px-3 py-3">{paidLabel}</td>
+                    <td className="px-3 py-3">{fmtDate(item.lastPaidAt)}</td>
+                    <td className="px-3 py-3">{item.paymentModes?.trim() ? item.paymentModes : (paidCount > 0 ? '-' : '-')}</td>
+                    <td className="px-3 py-3">{hasReceipt ? 'Sí' : 'No'}</td>
+                    <td className="px-3 py-3">{hasPartial ? 'Sí' : 'No'}</td>
                   </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
+                )
+              })}
+          </tbody>
+        </table>
+      </div>
       </div>
 
       <div className="mb-4 text-lg font-bold tracking-tight">Productos y presentaciones vendidos</div>

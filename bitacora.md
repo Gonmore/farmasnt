@@ -2607,6 +2607,21 @@ Tenant Admin (Clientes)
 - **`bitacora.md`**: entrada agregada.
 
 
+## [09 Dic 2026] Sucursales (UX departamentos) y reporte mensual BRANCH (pagos)
+
+### Sucursales (Sistema > Sucursales)
+- Frontend `WarehousesPage.tsx`: flujo de edición “todo se guarda al guardar” (ya no se hace POST/DELETE inmediato al agregar/quitar departamentos atendidos; se envían cambios al confirmar). Se evita quitar el departamento principal desde la UI y se valida duplicados al agregar.
+- Etiquetas: listado “Departamento (principal)” y “Departamentos atendidos”; modal “Departamento (principal)” y “Departamentos atendidos” con nota de que los cambios aplican al guardar.
+
+### Reporte mensual de sucursal — tab BRANCH
+- Backend `GET /api/v1/reports/sales/branch-monthly-summary` (`salesReports.ts`): en `customers[]` se agregan `paidOrdersCount`, `lastPaidAt`, `paymentModes`, `hasAnyReceipt`, `hasPartial` (cálculo por cliente en el rango con filtros de almacén/ubicación/status aplicados). Se mantiene `department`; en UI se dejó de mostrar `city`.
+- Frontend `SalesReportsPage.tsx` y `SalesBranchDocument.tsx`: columna Ciudad eliminada del ranking de clientes; se agregan columnas: “Pagado (órdenes)”, “Fecha pago (última)”, “Forma(s) pago”, “Comprobante”, “Pagos parciales”. Export Excel incluye las mismas columnas.
+- Docs: `API_REFERENCE.md` y `ARCHITECTURE.md` actualizados para `branch-monthly-summary` y notas del tab BRANCH.
+
+### Tipo-check
+- Backend: `npx tsc --noEmit` OK.
+- Frontend: `npx tsc --noEmit` OK.
+
 ## [09 Dic 2026] Rol `PROVIDER_STAFF` (Encargado de Proveedor) y asignación de almacén en usuarios
 
 ### Contexto

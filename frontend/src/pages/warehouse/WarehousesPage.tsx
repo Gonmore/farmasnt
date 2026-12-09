@@ -65,18 +65,11 @@ async function fetchWarehouses(token: string, take: number, cursor?: string): Pr
   return apiFetch(`/api/v1/warehouses?${params}`, { token })
 }
 
-async function addServedDepartment(token: string, warehouseId: string, department: string): Promise<any> {
+async function updateServedDepartments(token: string, warehouseId: string, departments: string[]): Promise<{ items: string[] }> {
   return apiFetch(`/api/v1/warehouses/${warehouseId}/served-departments`, {
     token,
-    method: 'POST',
-    body: JSON.stringify({ department }),
-  })
-}
-
-async function removeServedDepartment(token: string, warehouseId: string, department: string): Promise<any> {
-  return apiFetch(`/api/v1/warehouses/${warehouseId}/served-departments/${encodeURIComponent(department)}`, {
-    token,
-    method: 'DELETE',
+    method: 'PATCH',
+    body: JSON.stringify({ departments }),
   })
 }
 
@@ -136,12 +129,26 @@ export function WarehousesPage() {
   )
 
   const updateWarehouseMutation = useMutation({
-        mutationFn: async ({ id, code, name, city, isActive, type, servedDepartments }: { id: string; code: string; name: string; city: string; isActive: boolean; type: 'PROVIDER' | 'SALES'; servedDepartments?: string[] }) => {
-          return apiFetch(`/api/v1/warehouses/${id}`, {
-            token: auth.accessToken!,
-            method: 'PATCH',
-            body: JSON.stringify({ code, name, city, isActive, type, servedDepartments }),
-          })
+    mutationFn: async (payload: {
+      id: string
+      code: string
+      name: string
+      city: string
+      isActive: boolean
+      type: 'PROVIDER' | 'SALES'
+      servedDepartments: string[]
+      originalServedDepartments: string[]
+    }) => {
+      await apiFetch(`/api/v1/warehouses/${payload.id}`, {
+        token: auth.accessToken!,
+        method: 'PATCH',
+        body: JSON.stringify({ code: payload.code, name: payload.name, city: payload.city, isActive: payload.isActive, type: payload.type }),
+      })
+      const original = [...payload.originalServedDepartments].sort().join('|')
+      const next = [...payload.servedDepartments].sort().join('|')
+      if (original !== next) {
+        await updateServedDepartments(auth.accessToken!, payload.id, payload.servedDepartments)
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['warehouses'] })
@@ -154,27 +161,6 @@ export function WarehousesPage() {
       setEditServedDepartments([])
       setEditServedDepartmentInput('')
       setServedDeptError('')
-    },
-  })
-
-  const addServedDepartmentMutation = useMutation({
-    mutationFn: async ({ warehouseId, department }: { warehouseId: string; department: string }) => {
-      return addServedDepartment(auth.accessToken!, warehouseId, department)
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['warehouses'] })
-    },
-  })
-
-  const removeServedDepartmentMutation = useMutation({
-    mutationFn: async ({ warehouseId, department }: { warehouseId: string; department: string }) => {
-      return removeServedDepartment(auth.accessToken!, warehouseId, department)
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['warehouses'] })
-    },
-    onError: (_err: any, variables) => {
-      setEditServedDepartments((prev) => [...prev, variables.department])
     },
   })
 
@@ -245,8 +231,21 @@ export function WarehousesPage() {
   }
 
   const handleSaveEdit = () => {
+    setServedDeptError('')
     if (editingWarehouse && editCode.trim() && editName.trim() && editCity.trim()) {
-      updateWarehouseMutation.mutate({ id: editingWarehouse.id, code: `SUC-${editCode.trim()}`, name: editName.trim(), city: editCity.trim(), isActive: editIsActive, type: editType, servedDepartments: editServedDepartments })
+      const originalServed = editingWarehouse.servedDepartments ?? []
+      const normalizedCity = editCity.trim().toUpperCase()
+      const ensuredServed = Array.from(new Set([normalizedCity, ...editServedDepartments.map((d) => d.toUpperCase())]))
+      updateWarehouseMutation.mutate({
+        id: editingWarehouse.id,
+        code: `SUC-${editCode.trim()}`,
+        name: editName.trim(),
+        city: normalizedCity,
+        isActive: editIsActive,
+        type: editType,
+        servedDepartments: ensuredServed,
+        originalServedDepartments: originalServed,
+      })
     }
   }
 
@@ -295,9 +294,9 @@ export function WarehousesPage() {
                 columns={[
                   { header: 'Código', accessor: (w) => w.code },
                   { header: 'Nombre', accessor: (w) => w.name },
-                  { header: 'Ciudad', accessor: (w) => w.city || '-' },
+                  { header: 'Departamento (principal)', accessor: (w) => w.city || '-' },
                   {
-                    header: 'Ciudades atendidas',
+                    header: 'Departamentos atendidos',
                     accessor: (w) => w.servedDepartments?.length ? w.servedDepartments.join(', ') : '-',
                     className: 'max-w-xs truncate',
                   },
@@ -381,7 +380,7 @@ export function WarehousesPage() {
           <Input label="Nombre" value={createName} onChange={(e) => setCreateName(e.target.value)} placeholder="Sucursal" />
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Ciudad
+              Departamento (principal)
             </label>
                <CitySelector
                 countryCode={tenantCountryCode}
@@ -477,7 +476,7 @@ export function WarehousesPage() {
           </div>
 
            <div>
-             <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Ciudad</label>
+             <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Departamento (principal)</label>
               <CitySelector
                 countryCode={tenantCountryCode}
                 value={editCity}
@@ -515,46 +514,53 @@ export function WarehousesPage() {
               </label>
             </div>
 
-            {editingWarehouse && (
-              <div>
-                  <header>Departamentos atendidos</header>
+                  <div className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Departamentos atendidos</div>
+                  <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">El departamento principal siempre está incluido. Los cambios se aplican al guardar.</p>
                  <div className="flex flex-wrap gap-2 mb-2">
-                    {editServedDepartments.map((dept) => (
-                      <span key={dept} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                        {dept}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditServedDepartments((prev) => prev.filter((d) => d !== dept))
-                            setServedDeptError('')
-                            removeServedDepartmentMutation.mutate({ warehouseId: editingWarehouse.id, department: dept })
-                          }}
-                          disabled={updateWarehouseMutation.isPending || removeServedDepartmentMutation.isPending}
-                          className="hover:text-red-500"
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
+                    {editServedDepartments.map((dept) => {
+                      const isPrimary = dept.toUpperCase() === editCity.trim().toUpperCase()
+                      return (
+                        <span key={dept} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                          {dept}
+                          {!isPrimary && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditServedDepartments((prev) => prev.filter((d) => d !== dept))
+                                setServedDeptError('')
+                              }}
+                              disabled={updateWarehouseMutation.isPending}
+                              className="hover:text-red-500"
+                            >
+                              x
+                            </button>
+                          )}
+                        </span>
+                      )
+                    })}
                  </div>
                  <div className="flex gap-2">
                     <AdminLevel1Selector
                       countryCode={tenantCountryCode}
                       value={editServedDepartmentInput}
                       onChange={setEditServedDepartmentInput}
-                      disabled={updateWarehouseMutation.isPending || addServedDepartmentMutation.isPending}
+                      disabled={updateWarehouseMutation.isPending}
                     />
                    <Button
                      variant="secondary"
                      size="sm"
                      onClick={() => {
-                       if (editServedDepartmentInput && editingWarehouse) {
-                         addServedDepartmentMutation.mutate({ warehouseId: editingWarehouse.id, department: editServedDepartmentInput })
-                         setEditServedDepartmentInput('')
-                         setEditServedDepartments([...editServedDepartments, editServedDepartmentInput])
+                       const dep = editServedDepartmentInput.trim().toUpperCase()
+                       if (!dep) return
+                       if (editServedDepartments.map((d) => d.toUpperCase()).includes(dep)) {
+                         setServedDeptError('Ese departamento ya está en la lista.')
+                         return
                        }
+                       setEditServedDepartments((prev) => [...prev, dep])
+                       setEditServedDepartmentInput('')
+                       setServedDeptError('')
                      }}
-                     disabled={updateWarehouseMutation.isPending || !editServedDepartmentInput}
+                     disabled={updateWarehouseMutation.isPending || !editServedDepartmentInput.trim()}
                    >
                      Agregar
                    </Button>
@@ -565,12 +571,6 @@ export function WarehousesPage() {
              {servedDeptError && (
                <div className="rounded-md bg-red-50 p-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
                  {servedDeptError}
-               </div>
-             )}
-
-             {removeServedDepartmentMutation.error && (
-               <div className="rounded-md bg-red-50 p-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
-                 Error al quitar departamento: {(removeServedDepartmentMutation.error as any)?.response?.data?.message || removeServedDepartmentMutation.error instanceof Error ? (removeServedDepartmentMutation.error as Error).message : 'Error desconocido'}
                </div>
              )}
 
