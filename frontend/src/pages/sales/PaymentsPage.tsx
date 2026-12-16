@@ -9,7 +9,7 @@ import { useAuth } from '../../providers/AuthProvider'
 import { useTenant } from '../../providers/TenantProvider'
 import { EyeIcon, CheckCircleIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline'
 import { exportReactNodeToPdf } from '../../lib/exportPdf'
-import { exportToXlsx, type XlsxSheet } from '../../lib/exportXlsx'
+import { exportToXlsx } from '../../lib/exportXlsx'
 import { PaymentsMonthlyDocument } from '../../components/reports/PaymentsMonthlyDocument'
 
 type PaymentStatus = 'DUE' | 'PAID' | 'ALL'
@@ -1083,6 +1083,15 @@ function PaymentDetailModal({ payment, onClose, onNavigateToOrder }: PaymentDeta
       </div>
     </Modal>
   )
+}
+
+function paymentMethodLabelShort(m?: string | null): string {
+  if (!m) return '-'
+  const u = String(m).toUpperCase()
+  if (u === 'CASH') return 'En efectivo'
+  if (u === 'TRANSFER_QR') return 'Transferencia/QR'
+  if (u === 'CHECK') return 'Cheque'
+  return m
 }
 
 function monthName(month: number): string {
