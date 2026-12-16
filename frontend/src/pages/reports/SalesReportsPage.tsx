@@ -72,6 +72,12 @@ type SalesBySellerItem = {
   ordersCount: number
   quantity: string
   amount: string
+  paidOrdersCount?: number
+  lastPaidAt?: string | null
+  paymentModes?: string | null
+  hasAnyReceipt?: boolean
+  hasPartial?: boolean
+  lastReceiptPhotoUrl?: string | null
 }
 
 type SalesTopProductItem = {
@@ -636,6 +642,7 @@ export function SalesReportsPage() {
   const [drillDownTitle, setDrillDownTitle] = useState('')
   const [drillDownType, setDrillDownType] = useState<'department' | 'customer' | 'product' | null>(null)
   const [drillDownParam, setDrillDownParam] = useState<string>('')
+  const [receiptModalUrl, setReceiptModalUrl] = useState<string | null>(null)
 
   const [collapsedWarehouses, setCollapsedWarehouses] = useState<Set<string>>(new Set())
   const toggleWarehouseCollapse = (code: string) => {
@@ -2528,6 +2535,38 @@ export function SalesReportsPage() {
                           )
                         },
                         {
+                          header: 'Pago',
+                          accessor: (r) => (
+                            <div className="text-xs text-slate-600 dark:text-slate-300">
+                              <div>{Number(r.paidOrdersCount ?? 0)}/{Number(r.ordersCount ?? 0)}</div>
+                              {r.lastPaidAt ? <div className="text-[10px]">{new Date(r.lastPaidAt).toLocaleString()}</div> : null}
+                              {r.paymentModes ? <div className="text-[10px]">{r.paymentModes}</div> : null}
+                            </div>
+                          ),
+                        },
+                        {
+                          header: 'Comprobante',
+                          accessor: (r) =>
+                            r.hasAnyReceipt ? (
+                              r.lastReceiptPhotoUrl ? (
+                                <button
+                                  type="button"
+                                  className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setReceiptModalUrl(r.lastReceiptPhotoUrl!)
+                                  }}
+                                >
+                                  Ver
+                                </button>
+                              ) : (
+                                <span className="text-xs text-slate-600 dark:text-slate-300">Sí</span>
+                              )
+                            ) : (
+                              <span className="text-xs text-slate-400">No</span>
+                            ),
+                        },
+                        {
                           header: '% del Total',
                           accessor: (r) => {
                             const total = (byCustomerQuery.data?.items ?? []).reduce((sum, i) => sum + toNumber(i.amount), 0)
@@ -2577,12 +2616,46 @@ export function SalesReportsPage() {
                       </div>
                       <div className="rounded-lg border border-slate-200 dark:border-slate-700">
                         <Table
-                          columns={[
-                            { header: 'Vendedor', accessor: (r) => r.sellerName, width: '40%', className: 'wrap' },
-                            { header: 'Órdenes', accessor: (r) => formatInteger(Number(r.ordersCount ?? 0)), width: '15%' },
-                            { header: 'Unidades', accessor: (r) => formatInteger(toNumber(r.quantity)), width: '15%' },
-                            { header: `Total (${currency})`, accessor: (r) => <span className="font-semibold text-green-600 dark:text-green-400">{money(toNumber(r.amount))}</span>, width: '30%' },
-                          ]}
+                      columns={[
+                        { header: 'Vendedor', accessor: (r) => r.sellerName, width: '30%', className: 'wrap' },
+                        { header: 'Órdenes', accessor: (r) => formatInteger(Number(r.ordersCount ?? 0)), width: '10%' },
+                        { header: 'Unidades', accessor: (r) => formatInteger(toNumber(r.quantity)), width: '10%' },
+                        { header: `Total (${currency})`, accessor: (r) => <span className="font-semibold text-green-600 dark:text-green-400">{money(toNumber(r.amount))}</span>, width: '20%' },
+                        {
+                          header: 'Pago',
+                          width: '16%',
+                          accessor: (r) => (
+                            <div className="text-xs text-slate-600 dark:text-slate-300">
+                              <div>{Number(r.paidOrdersCount ?? 0)}/{Number(r.ordersCount ?? 0)}</div>
+                              {r.lastPaidAt ? <div className="text-[10px]">{new Date(r.lastPaidAt).toLocaleString()}</div> : null}
+                              {r.paymentModes ? <div className="text-[10px]">{r.paymentModes}</div> : null}
+                            </div>
+                          ),
+                        },
+                        {
+                          header: 'Comprobante',
+                          width: '14%',
+                          accessor: (r) =>
+                            r.hasAnyReceipt ? (
+                              r.lastReceiptPhotoUrl ? (
+                                <button
+                                  type="button"
+                                  className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setReceiptModalUrl(r.lastReceiptPhotoUrl!)
+                                  }}
+                                >
+                                  Ver
+                                </button>
+                              ) : (
+                                <span className="text-xs text-slate-600 dark:text-slate-300">Sí</span>
+                              )
+                            ) : (
+                              <span className="text-xs text-slate-400">No</span>
+                            ),
+                        },
+                      ]}
                           data={items}
                           keyExtractor={(r) => r.sellerId ?? r.sellerName}
                         />
@@ -2673,7 +2746,7 @@ export function SalesReportsPage() {
                             {
                               header: '🏅 Departamento',
                               className: 'wrap',
-                              width: '28%',
+                              width: '24%',
                               accessor: (r, idx) => (
                                 <div className="flex items-center gap-2">
                                   {idx < 3 && <span className="text-lg">{['🥇', '🥈', '🥉'][idx]}</span>}
@@ -2681,37 +2754,71 @@ export function SalesReportsPage() {
                                 </div>
                               ),
                             },
-                          { header: '📋 Órdenes', width: '12%', accessor: (r) => String(r.ordersCount) },
-                          { header: '📦 Cantidad', width: '14%', accessor: (r) => formatInteger(toNumber(r.quantity)) },
-                          {
-                            header: `💰 Total (${currency})`,
-                            className: 'wrap',
-                            width: '20%',
-                            accessor: (r) => (
-                              <span className="font-semibold text-green-600 dark:text-green-400">
-                                {money(toNumber(r.amount))}
-                              </span>
-                            ),
-                          },
-                          {
-                            header: '% del Total',
-                            className: 'wrap',
-                            width: '26%',
-                            accessor: (r) => {
-                              const total = (byDepartmentQuery.data?.items ?? []).reduce((sum, i) => sum + toNumber(i.amount), 0)
-                              const pct = total > 0 ? (toNumber(r.amount) / total) * 100 : 0
-                              const pctSafe = Number.isFinite(pct) ? pct : 0
-                              return (
-                                <div className="flex items-center gap-2">
-                                  <div className="h-2 w-full max-w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                                    <div className="h-full bg-blue-500" style={{ width: `${pctSafe}%` }} />
-                                  </div>
-                                  <span className="text-sm">{pctSafe.toFixed(1)}%</span>
-                                </div>
-                              )
+                            { header: '📋 Órdenes', width: '10%', accessor: (r) => String(r.ordersCount) },
+                            { header: '📦 Cantidad', width: '12%', accessor: (r) => formatInteger(toNumber(r.quantity)) },
+                            {
+                              header: `💰 Total (${currency})`,
+                              className: 'wrap',
+                              width: '16%',
+                              accessor: (r) => (
+                                <span className="font-semibold text-green-600 dark:text-green-400">
+                                  {money(toNumber(r.amount))}
+                                </span>
+                              ),
                             },
-                          },
-                        ]}
+                            {
+                              header: 'Pago',
+                              width: '14%',
+                              accessor: (r) => (
+                                <div className="text-xs text-slate-600 dark:text-slate-300">
+                                  <div>{Number(r.paidOrdersCount ?? 0)}/{Number(r.ordersCount ?? 0)}</div>
+                                  {r.lastPaidAt ? <div className="text-[10px]">{new Date(r.lastPaidAt).toLocaleString()}</div> : null}
+                                  {r.paymentModes ? <div className="text-[10px]">{r.paymentModes}</div> : null}
+                                </div>
+                              ),
+                            },
+                            {
+                              header: 'Comprobante',
+                              width: '10%',
+                              accessor: (r) =>
+                                r.hasAnyReceipt ? (
+                                  r.lastReceiptPhotoUrl ? (
+                                    <button
+                                      type="button"
+                                      className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        setReceiptModalUrl(r.lastReceiptPhotoUrl!)
+                                      }}
+                                    >
+                                      Ver
+                                    </button>
+                                  ) : (
+                                    <span className="text-xs text-slate-600 dark:text-slate-300">Sí</span>
+                                  )
+                                ) : (
+                                  <span className="text-xs text-slate-400">No</span>
+                                ),
+                            },
+                            {
+                              header: '% del Total',
+                              className: 'wrap',
+                              width: '14%',
+                              accessor: (r) => {
+                                const total = (byDepartmentQuery.data?.items ?? []).reduce((sum, i) => sum + toNumber(i.amount), 0)
+                                const pct = total > 0 ? (toNumber(r.amount) / total) * 100 : 0
+                                const pctSafe = Number.isFinite(pct) ? pct : 0
+                                return (
+                                  <div className="flex items-center gap-2">
+                                    <div className="h-2 w-full max-w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                                      <div className="h-full bg-blue-500" style={{ width: `${pctSafe}%` }} />
+                                    </div>
+                                    <span className="text-sm">{pctSafe.toFixed(1)}%</span>
+                                  </div>
+                                )
+                              },
+                            },
+                          ]}
                         data={byDepartmentQuery.data?.items ?? []}
                         keyExtractor={(r) => r.department}
                         onRowClick={(r) => openDrillDown('department', r.department, `Órdenes en ${r.department}`)}

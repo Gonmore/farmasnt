@@ -86,6 +86,12 @@ type SalesBySellerRow = {
   ordersCount: bigint
   quantity: string | null
   amount: string | null
+  paidOrdersCount: bigint | number
+  lastPaidAt: Date | null
+  paymentModes: string | null
+  hasAnyReceipt: boolean | null
+  hasPartial: boolean | null
+  lastReceiptPhotoUrl: string | null
 }
 
 type SalesFunnelRow = {
@@ -263,6 +269,7 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
         paymentModes: string | null
         hasAnyReceipt: boolean | null
         hasPartial: boolean | null
+        lastReceiptPhotoUrl: string | null
       }>>`
         SELECT
           c.id as "customerId",
@@ -313,7 +320,20 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
               AND (
                 (SELECT count(*) FROM "SalesOrderPayment" pcount WHERE pcount."salesOrderId" = so4.id) > 1
               )
-          ) as "hasPartial"
+          ) as "hasPartial",
+          (
+            SELECT pm3."paymentReceiptPhotoUrl"
+            FROM "SalesOrderPayment" pm3
+            JOIN "SalesOrder" so5 ON so5.id = pm3."salesOrderId"
+            WHERE so5."tenantId" = ${tenantId}
+              AND so5."customerId" = c.id
+              AND pm3."paymentReceiptPhotoUrl" IS NOT NULL
+              AND (${from ?? null}::timestamptz IS NULL OR so5."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so5."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so5.status = ${status ?? null}::"SalesOrderStatus")
+            ORDER BY pm3."createdAt" DESC NULLS LAST
+            LIMIT 1
+          ) as "lastReceiptPhotoUrl"
         FROM "SalesOrder" so
         JOIN "Customer" c
           ON c.id = so."customerId"
@@ -368,6 +388,7 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
         paymentModes: r.paymentModes ?? null,
         hasAnyReceipt: Boolean(r.hasAnyReceipt),
         hasPartial: Boolean(r.hasPartial),
+        lastReceiptPhotoUrl: r.lastReceiptPhotoUrl ?? null,
       }))
 
       return reply.send({ items })
@@ -1309,6 +1330,7 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
           paymentModes: r.paymentModes ?? null,
           hasAnyReceipt: Boolean(r.hasAnyReceipt),
           hasPartial: Boolean(r.hasPartial),
+          lastReceiptPhotoUrl: r.lastReceiptPhotoUrl ?? null,
         })),
         products: productRows.map((r) => ({
           productId: r.productId,
@@ -1371,7 +1393,60 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
           COALESCE(NULLIF(u."fullName", ''), u.email, 'Sin vendedor') as "sellerName",
           count(distinct so.id) as "ordersCount",
           sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity ELSE COALESCE(loc_match."matchedQty", 0) END)::text as "quantity",
-          sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity * sol."unitPrice" ELSE COALESCE(loc_match."matchedQty", 0) * sol."unitPrice" END)::text as "amount"
+          sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity * sol."unitPrice" ELSE COALESCE(loc_match."matchedQty", 0) * sol."unitPrice" END)::text as "amount",
+          count(distinct CASE WHEN so."paidAt" IS NOT NULL THEN so.id END) as "paidOrdersCount",
+          max(so."paidAt") as "lastPaidAt",
+          (
+            SELECT string_agg(DISTINCT pm."paymentMode", ', ' ORDER BY pm."paymentMode")
+            FROM "SalesOrderPayment" pm
+            JOIN "SalesOrder" so2 ON so2.id = pm."salesOrderId"
+            WHERE so2."tenantId" = ${tenantId}
+              AND COALESCE(so2."sellerId", so2."createdBy") IS NOT DISTINCT FROM u.id
+              AND (${from ?? null}::timestamptz IS NULL OR so2."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so2."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so2.status = ${status ?? null}::"SalesOrderStatus")
+          ) as "paymentModes",
+          EXISTS (
+            SELECT 1
+            FROM "SalesOrder" so3
+            LEFT JOIN "SalesOrderPayment" pm2 ON pm2."salesOrderId" = so3.id
+            WHERE so3."tenantId" = ${tenantId}
+              AND COALESCE(so3."sellerId", so3."createdBy") IS NOT DISTINCT FROM u.id
+              AND (${from ?? null}::timestamptz IS NULL OR so3."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so3."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so3.status = ${status ?? null}::"SalesOrderStatus")
+              AND (
+                so3."paymentReceiptPhotoUrl" IS NOT NULL
+                OR so3."paymentReceiptPhotoKey" IS NOT NULL
+                OR (so3."paymentReceiptRef" IS NOT NULL AND btrim(so3."paymentReceiptRef") <> '')
+                OR pm2."paymentReceiptPhotoUrl" IS NOT NULL
+                OR pm2."paymentReceiptPhotoKey" IS NOT NULL
+                OR (pm2."paymentReceiptRef" IS NOT NULL AND btrim(pm2."paymentReceiptRef") <> '')
+              )
+          ) as "hasAnyReceipt",
+          EXISTS (
+            SELECT 1
+            FROM "SalesOrder" so4
+            WHERE so4."tenantId" = ${tenantId}
+              AND COALESCE(so4."sellerId", so4."createdBy") IS NOT DISTINCT FROM u.id
+              AND (${from ?? null}::timestamptz IS NULL OR so4."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so4."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so4.status = ${status ?? null}::"SalesOrderStatus")
+              AND (SELECT count(*) FROM "SalesOrderPayment" pcount WHERE pcount."salesOrderId" = so4.id) > 1
+          ) as "hasPartial",
+          (
+            SELECT pm3."paymentReceiptPhotoUrl"
+            FROM "SalesOrderPayment" pm3
+            JOIN "SalesOrder" so5 ON so5.id = pm3."salesOrderId"
+            WHERE so5."tenantId" = ${tenantId}
+              AND COALESCE(so5."sellerId", so5."createdBy") IS NOT DISTINCT FROM u.id
+              AND pm3."paymentReceiptPhotoUrl" IS NOT NULL
+              AND (${from ?? null}::timestamptz IS NULL OR so5."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so5."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so5.status = ${status ?? null}::"SalesOrderStatus")
+            ORDER BY pm3."createdAt" DESC NULLS LAST
+            LIMIT 1
+          ) as "lastReceiptPhotoUrl"
         FROM "SalesOrder" so
         LEFT JOIN "User" u
           ON u.id = COALESCE(so."sellerId", so."createdBy")
@@ -1426,6 +1501,12 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
         ordersCount: Number(r.ordersCount),
         quantity: r.quantity ?? '0',
         amount: r.amount ?? '0',
+        paidOrdersCount: Number(r.paidOrdersCount ?? 0),
+        lastPaidAt: r.lastPaidAt ? r.lastPaidAt.toISOString() : null,
+        paymentModes: r.paymentModes ?? null,
+        hasAnyReceipt: Boolean(r.hasAnyReceipt),
+        hasPartial: Boolean(r.hasPartial),
+        lastReceiptPhotoUrl: r.lastReceiptPhotoUrl ?? null,
       }))
 
       return reply.send({ items })

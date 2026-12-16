@@ -174,7 +174,7 @@ export function SalesByCustomerDocument({ title, from, to, currency, statusLabel
                       <div>{payLabel}</div>
                       {payDate && <div className="text-xs text-slate-500">{payDate}</div>}
                     </td>
-                    <td className="px-3 py-3">{methods}{hasReceipt}</td>
+                    <td className="px-3 py-3">{methods}{item.hasAnyReceipt ? (item.lastReceiptPhotoUrl ? ' 📎 (web)' : ' 📎') : ''}</td>
                   </tr>
                 )
               })}

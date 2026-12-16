@@ -24,6 +24,7 @@ export type SalesBranchCustomerItem = {
   paymentModes: string | null
   hasAnyReceipt: boolean
   hasPartial: boolean
+  lastReceiptPhotoUrl?: string | null
 }
 
 export type SalesBranchProductItem = {
@@ -173,7 +174,7 @@ export function SalesBranchDocument({ title, from, to, currency, statusLabel, wa
                     <td className="px-3 py-3">{paidLabel}</td>
                     <td className="px-3 py-3">{fmtDate(item.lastPaidAt)}</td>
                     <td className="px-3 py-3">{item.paymentModes?.trim() ? item.paymentModes : (paidCount > 0 ? '-' : '-')}</td>
-                    <td className="px-3 py-3">{hasReceipt ? 'Sí' : 'No'}</td>
+                    <td className="px-3 py-3">{hasReceipt ? (item.lastReceiptPhotoUrl ? 'Sí (ver en web)' : 'Sí') : 'No'}</td>
                     <td className="px-3 py-3">{hasPartial ? 'Sí' : 'No'}</td>
                   </tr>
                 )

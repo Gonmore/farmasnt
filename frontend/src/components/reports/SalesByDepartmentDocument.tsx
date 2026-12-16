@@ -8,6 +8,12 @@ export type SalesByDepartmentDocumentItem = {
   ordersCount: number
   quantity: number
   amount: number
+  paidOrdersCount?: number
+  lastPaidAt?: string | null
+  paymentModes?: string | null
+  hasAnyReceipt?: boolean
+  hasPartial?: boolean
+  lastReceiptPhotoUrl?: string | null
 }
 
 export type SalesByDepartmentDocumentOrder = {
@@ -48,11 +54,16 @@ function orderStatusLabel(status: string): string {
   return status
 }
 
-function orderStatusBadgeClass(status: string): string {
-  if (status === 'FULFILLED') return 'bg-emerald-100 text-emerald-700'
-  if (status === 'CANCELLED') return 'bg-rose-100 text-rose-700'
-  if (status === 'CONFIRMED') return 'bg-blue-100 text-blue-700'
-  return 'bg-slate-100 text-slate-700'
+function paymentModeShort(m?: string | null): string {
+  if (!m || !m.trim()) return '-'
+  const parts = m.split(',').map((s) => s.trim().toUpperCase())
+  const labels = parts.map((p) => {
+    if (p === 'CASH') return 'Efectivo'
+    if (p === 'TRANSFER_QR') return 'Transfer./QR'
+    if (p === 'CHECK') return 'Cheque'
+    return p
+  })
+  return labels.join(', ')
 }
 
 export function SalesByDepartmentDocument({ title, from, to, currency, statusLabel, items, details }: SalesByDepartmentDocumentProps) {
@@ -151,7 +162,7 @@ export function SalesByDepartmentDocument({ title, from, to, currency, statusLab
                       <div>{payLabel}</div>
                       {payDate && <div className="text-xs text-slate-500">{payDate}</div>}
                     </td>
-                    <td className="px-3 py-3">{methods}{item.hasAnyReceipt ? ' 📎' : ''}</td>
+                    <td className="px-3 py-3">{methods}{item.hasAnyReceipt ? (item.lastReceiptPhotoUrl ? ' 📎 (web)' : ' 📎') : ''}</td>
                     <td className="px-3 py-3 text-right tabular-nums">{participation.toFixed(1)}%</td>
                   </tr>
                 )
