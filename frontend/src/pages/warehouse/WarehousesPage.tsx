@@ -233,9 +233,9 @@ export function WarehousesPage() {
   const handleSaveEdit = () => {
     setServedDeptError('')
     if (editingWarehouse && editCode.trim() && editName.trim() && editCity.trim()) {
-      const originalServed = editingWarehouse.servedDepartments ?? []
+      const originalServed = (editingWarehouse.servedDepartments ?? []).map((d) => d.toUpperCase()).sort()
       const normalizedCity = editCity.trim().toUpperCase()
-      const ensuredServed = Array.from(new Set([normalizedCity, ...editServedDepartments.map((d) => d.toUpperCase())]))
+      const ensuredServed = Array.from(new Set([normalizedCity, ...editServedDepartments.map((d) => d.toUpperCase())])).sort()
       updateWarehouseMutation.mutate({
         id: editingWarehouse.id,
         code: `SUC-${editCode.trim()}`,
@@ -508,31 +508,35 @@ export function WarehousesPage() {
 
           {editingWarehouse && (
             <div>
-              <div className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Departamentos atendidos</div>
-              <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">El departamento principal siempre esta incluido. Los cambios se aplican al guardar.</p>
-              <div className="flex flex-wrap gap-2 mb-2">
-                {editServedDepartments.map((dept) => {
-                  const isPrimary = dept.toUpperCase() === editCity.trim().toUpperCase()
-                  return (
-                    <span key={dept} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                      {dept}
-                      {!isPrimary && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditServedDepartments((prev) => prev.filter((d) => d !== dept))
-                            setServedDeptError('')
-                          }}
-                          disabled={updateWarehouseMutation.isPending}
-                          className="hover:text-red-500"
-                        >
-                          x
-                        </button>
-                      )}
-                    </span>
-                  )
-                })}
-              </div>
+                  <div className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Departamentos atendidos</div>
+                  <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">El departamento principal siempre esta incluido. Los cambios se aplican al guardar.</p>
+                 <div className="flex flex-wrap gap-2 mb-2">
+                    {editServedDepartments
+                      .map((d) => d.toUpperCase())
+                      .filter((dept, idx, arr) => arr.indexOf(dept) === idx)
+                      .sort((a, b) => a.localeCompare(b))
+                      .map((dept) => {
+                        const isPrimary = dept === editCity.trim().toUpperCase()
+                        return (
+                          <span key={dept} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                            {dept}
+                            {!isPrimary && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditServedDepartments((prev) => prev.map((d) => d.toUpperCase()).filter((d) => d !== dept))
+                                  setServedDeptError('')
+                                }}
+                                disabled={updateWarehouseMutation.isPending}
+                                className="hover:text-red-500"
+                              >
+                                x
+                              </button>
+                            )}
+                          </span>
+                        )
+                      })}
+                 </div>
               <div className="flex gap-2">
                 <AdminLevel1Selector
                   countryCode={tenantCountryCode}
