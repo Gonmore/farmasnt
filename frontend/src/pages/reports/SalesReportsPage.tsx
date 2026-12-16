@@ -798,6 +798,11 @@ export function SalesReportsPage() {
 
     return { departmentItems, departmentDetails }
   }
+      }),
+    )
+
+    return { departmentItems, departmentDetails }
+  }
 
   const buildSalesByCustomerStructuredReport = async () => {
     if (!auth.accessToken) throw new Error('Sesión no disponible para exportar')
