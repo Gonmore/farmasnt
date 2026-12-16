@@ -45,6 +45,12 @@ type SalesByCustomerItem = {
   ordersCount: number
   quantity: string
   amount: string
+  paidOrdersCount: number
+  lastPaidAt: string | null
+  paymentModes: string | null
+  hasAnyReceipt: boolean
+  hasPartial: boolean
+  lastReceiptPhotoUrl: string | null
 }
 
 type SalesByDepartmentItem = {
@@ -52,6 +58,12 @@ type SalesByDepartmentItem = {
   ordersCount: number
   quantity: string
   amount: string
+  paidOrdersCount: number
+  lastPaidAt: string | null
+  paymentModes: string | null
+  hasAnyReceipt: boolean
+  hasPartial: boolean
+  lastReceiptPhotoUrl: string | null
 }
 
 type SalesBySellerItem = {
@@ -745,6 +757,12 @@ export function SalesReportsPage() {
       ordersCount: item.ordersCount,
       quantity: toNumber(item.quantity),
       amount: toNumber(item.amount),
+      paidOrdersCount: item.paidOrdersCount ?? 0,
+      lastPaidAt: item.lastPaidAt ?? null,
+      paymentModes: item.paymentModes ?? null,
+      hasAnyReceipt: item.hasAnyReceipt ?? false,
+      hasPartial: item.hasPartial ?? false,
+      lastReceiptPhotoUrl: item.lastReceiptPhotoUrl ?? null,
     }))
 
     const departmentDetails = await Promise.all(
@@ -768,6 +786,11 @@ export function SalesReportsPage() {
 
     return { departmentItems, departmentDetails }
   }
+      }),
+    )
+
+    return { departmentItems, departmentDetails }
+  }
 
   const buildSalesByCustomerStructuredReport = async () => {
     if (!auth.accessToken) throw new Error('Sesión no disponible para exportar')
@@ -779,6 +802,12 @@ export function SalesReportsPage() {
       ordersCount: item.ordersCount,
       quantity: toNumber(item.quantity),
       amount: toNumber(item.amount),
+      paidOrdersCount: item.paidOrdersCount ?? 0,
+      lastPaidAt: item.lastPaidAt ?? null,
+      paymentModes: item.paymentModes ?? null,
+      hasAnyReceipt: item.hasAnyReceipt ?? false,
+      hasPartial: item.hasPartial ?? false,
+      lastReceiptPhotoUrl: item.lastReceiptPhotoUrl ?? null,
     }))
 
     const customerDetails = await Promise.all(
@@ -1405,12 +1434,21 @@ export function SalesReportsPage() {
         exportToXlsx(`reporte-ventas-departamentos-${from}-${to}.xlsx`, [
           {
             name: 'Resumen',
-            rows: departmentItems.map((item) => ({
-              Departamento: item.department,
-              Ordenes: item.ordersCount,
-              Cantidad: item.quantity,
-              [`Total (${currency})`]: item.amount,
-            })),
+            rows: departmentItems.map((item) => {
+              const paid = item.paidOrdersCount ?? 0
+              const ords = item.ordersCount ?? 0
+              const payLabel = paid === 0 ? 'Pendiente' : paid >= ords ? `Completo ${paid}/${ords}` : `Parcial ${paid}/${ords}`
+              return {
+                Departamento: item.department,
+                Ordenes: item.ordersCount,
+                Cantidad: item.quantity,
+                [`Total (${currency})`]: item.amount,
+                'Estado pago': payLabel,
+                'Fecha pago (última)': item.lastPaidAt ? new Date(item.lastPaidAt).toLocaleDateString('es-BO') : '-',
+                'Métodos de pago': item.paymentModes?.trim() ? item.paymentModes.replace(/CASH/g, 'Efectivo').replace(/TRANSFER_QR/g, 'Transfer./QR').replace(/CHECK/g, 'Cheque') : '-',
+                Comprobante: item.hasAnyReceipt ? 'Sí' : 'No',
+              }
+            }),
           },
           {
             name: 'Detalle ordenes',
@@ -1449,14 +1487,23 @@ export function SalesReportsPage() {
         exportToXlsx(`reporte-ventas-clientes-${from}-${to}.xlsx`, [
           {
             name: 'Resumen',
-            rows: customerItems.map((item) => ({
-              Cliente: item.customerName,
-              Ciudad: item.city ?? '-',
-              Departamento: item.department ?? '-',
-              Ordenes: item.ordersCount,
-              Cantidad: item.quantity,
-              [`Total (${currency})`]: item.amount,
-            })),
+            rows: customerItems.map((item) => {
+              const paid = item.paidOrdersCount ?? 0
+              const ords = item.ordersCount ?? 0
+              const payLabel = paid === 0 ? 'Pendiente' : paid >= ords ? `Completo ${paid}/${ords}` : `Parcial ${paid}/${ords}`
+              return {
+                Cliente: item.customerName,
+                Departamento: item.department ?? '-',
+                Ordenes: item.ordersCount,
+                Cantidad: item.quantity,
+                [`Total (${currency})`]: item.amount,
+                'Estado pago': payLabel,
+                'Fecha pago (última)': item.lastPaidAt ? new Date(item.lastPaidAt).toLocaleDateString('es-BO') : '-',
+                'Métodos de pago': item.paymentModes?.trim() ? item.paymentModes.replace(/CASH/g, 'Efectivo').replace(/TRANSFER_QR/g, 'Transfer./QR').replace(/CHECK/g, 'Cheque') : '-',
+                Comprobante: item.hasAnyReceipt ? 'Sí' : 'No',
+                'Pagos parciales': item.hasPartial ? 'Sí' : 'No',
+              }
+            }),
           },
           {
             name: 'Detalle ordenes',

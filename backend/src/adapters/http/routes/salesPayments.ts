@@ -26,10 +26,11 @@ const markPaidSchema = z.object({
   version: z.number().int().positive(),
   paymentAmountType: z.enum(['TOTAL', 'PARTIAL']).optional(),
   amount: z.coerce.number().positive().optional(),
-  paymentReceiptType: z.enum(['CASH', 'TRANSFER_QR']).optional(),
+  paymentReceiptType: z.enum(['CASH', 'TRANSFER_QR', 'CHECK']).optional(),
   paymentReceiptRef: z.string().trim().max(120).optional(),
   paymentReceiptPhotoUrl: z.string().trim().max(2000).optional(),
   paymentReceiptPhotoKey: z.string().trim().max(500).optional(),
+  paidAt: z.string().datetime({ offset: true }).optional(),
 })
 
 function addDaysUtc(date: Date, days: number): Date {
@@ -252,18 +253,23 @@ export function registerSalesPaymentRoutes(app: FastifyInstance) {
       }
       const branchDepartments = branchDepartmentsOf(request)
 
-      const receiptType = (parsed.data.paymentReceiptType ?? 'CASH').toUpperCase() as 'CASH' | 'TRANSFER_QR'
+      const receiptType = (parsed.data.paymentReceiptType ?? 'CASH').toUpperCase() as 'CASH' | 'TRANSFER_QR' | 'CHECK'
       const paymentAmountType = (parsed.data.paymentAmountType ?? 'TOTAL').toUpperCase() as 'TOTAL' | 'PARTIAL'
       const receiptRef = parsed.data.paymentReceiptRef?.trim() || null
       const receiptPhotoUrl = parsed.data.paymentReceiptPhotoUrl ?? null
       const receiptPhotoKey = parsed.data.paymentReceiptPhotoKey ?? null
+      const paidAtInputParsed = parsed.data.paidAt ? new Date(parsed.data.paidAt) : null
+
+      if (paidAtInputParsed && Number.isNaN(paidAtInputParsed.getTime())) {
+        return reply.status(400).send({ message: 'paidAt inválido' })
+      }
 
       if ((receiptPhotoUrl && !receiptPhotoKey) || (!receiptPhotoUrl && receiptPhotoKey)) {
         return reply.status(400).send({ message: 'photoUrl and photoKey must be provided together' })
       }
 
-      if (receiptType === 'TRANSFER_QR' && !receiptRef && !receiptPhotoUrl) {
-        return reply.status(400).send({ message: 'Transferencia/QR requiere foto o número de transacción' })
+      if ((receiptType === 'TRANSFER_QR' || receiptType === 'CHECK') && !receiptRef && !receiptPhotoUrl) {
+        return reply.status(400).send({ message: `${receiptType === 'CHECK' ? 'Cheque' : 'Transferencia/QR'} requiere foto o referencia` })
       }
 
       const order = await db.salesOrder.findFirst({
@@ -325,7 +331,7 @@ export function registerSalesPaymentRoutes(app: FastifyInstance) {
         updated = await db.salesOrder.update({
           where: { id: order.id },
           data: {
-            ...(fullyPaid ? { paidAt: new Date() } : {}),
+            ...(fullyPaid ? { paidAt: paidAtInputParsed ?? new Date() } : {}),
             paidBy: userId,
             paidAmount: String(nextPaidAmount),
             version: { increment: 1 },
@@ -344,11 +350,12 @@ export function registerSalesPaymentRoutes(app: FastifyInstance) {
             salesOrderId: order.id,
             paidById: userId,
             amount: String(payAmount),
-            paymentMode: order.paymentMode,
+            paymentMode: receiptType,
             paymentReceiptType: receiptType,
             paymentReceiptRef: receiptRef,
             paymentReceiptPhotoUrl: receiptPhotoUrl,
             paymentReceiptPhotoKey: receiptPhotoKey,
+            ...(paidAtInputParsed ? { createdAt: paidAtInputParsed } : {}),
             createdBy: userId,
           },
         })
@@ -472,6 +479,19 @@ export function registerSalesPaymentRoutes(app: FastifyInstance) {
           deliveryDepartment: true,
           customer: { select: { id: true, name: true, department: true } },
           lines: { select: { quantity: true, unitPrice: true } },
+          payments: {
+            where: { createdAt: { gte: startDate, lte: endDate } },
+            orderBy: { createdAt: 'desc' as const },
+            take: 1,
+            select: {
+              paymentMode: true,
+              paymentReceiptType: true,
+              paymentReceiptRef: true,
+              paymentReceiptPhotoKey: true,
+              paymentReceiptPhotoUrl: true,
+              createdAt: true,
+            },
+          },
         },
       })
 
@@ -497,6 +517,7 @@ export function registerSalesPaymentRoutes(app: FastifyInstance) {
         const group = groupsMap.get(groupKey)
         group.totalReceived += paidAmount
         group.paymentCount += 1
+        const lp = (o as any).payments?.[0] ?? null
         group.orders.push({
           number: o.number,
           customerId: (o.customer as any).id,
@@ -506,6 +527,11 @@ export function registerSalesPaymentRoutes(app: FastifyInstance) {
           paidAt: o.paidAt ? o.paidAt.toISOString() : null,
           total,
           remaining,
+          paymentMethod: lp?.paymentMode ?? null,
+          paymentReceiptType: lp?.paymentReceiptType ?? null,
+          paymentReceiptRef: lp?.paymentReceiptRef ?? null,
+          hasReceipt: !!(lp?.paymentReceiptPhotoKey || lp?.paymentReceiptPhotoUrl),
+          paymentDate: lp?.createdAt ? new Date(lp.createdAt).toISOString() : (o.paidAt ? o.paidAt.toISOString() : null),
         })
       }
 

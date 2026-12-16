@@ -2,8 +2,10 @@ import * as XLSX from 'xlsx'
 
 export type ExportSheet = {
   name: string
-  rows: Array<Record<string, any>>
+  rows: Array<Record<string, unknown>>
 }
+
+export type XlsxSheet = ExportSheet
 
 export function exportToXlsx(filename: string, sheets: ExportSheet[]): void {
   const wb = XLSX.utils.book_new()

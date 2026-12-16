@@ -6,9 +6,16 @@ import { formatInteger, formatMoney } from '../../lib/numberFormat'
 export type SalesByCustomerDocumentItem = {
   customerName: string
   city: string | null
+  department: string | null
   ordersCount: number
   quantity: number
   amount: number
+  paidOrdersCount: number
+  lastPaidAt: string | null
+  paymentModes: string | null
+  hasAnyReceipt: boolean
+  hasPartial: boolean
+  lastReceiptPhotoUrl?: string | null
 }
 
 export type SalesByCustomerDocumentOrder = {
@@ -56,6 +63,18 @@ function orderStatusBadgeClass(status: string): string {
   return 'bg-slate-100 text-slate-700'
 }
 
+function paymentModeShort(m?: string | null): string {
+  if (!m || !m.trim()) return '-'
+  const parts = m.split(',').map((s) => s.trim().toUpperCase())
+  const labels = parts.map((p) => {
+    if (p === 'CASH') return 'Efectivo'
+    if (p === 'TRANSFER_QR') return 'Transfer./QR'
+    if (p === 'CHECK') return 'Cheque'
+    return p
+  })
+  return labels.join(', ')
+}
+
 export function SalesByCustomerDocument({ title, from, to, currency, statusLabel, items, details }: Props) {
   const totalAmount = items.reduce((sum, item) => sum + item.amount, 0)
   const totalOrders = items.reduce((sum, item) => sum + item.ordersCount, 0)
@@ -72,7 +91,7 @@ export function SalesByCustomerDocument({ title, from, to, currency, statusLabel
   ]
 
   return (
-    <div className="mx-auto w-[1200px] bg-white px-10 py-8 text-slate-900">
+    <div className="mx-auto w-[1400px] bg-white px-10 py-8 text-slate-900">
       <div className="mb-6 rounded-2xl border border-slate-200 bg-slate-50 px-6 py-5">
         <div className="text-2xl font-bold tracking-tight">{title}</div>
         <div className="mt-2 text-sm text-slate-600">Periodo: {from} a {to}</div>
@@ -122,28 +141,43 @@ export function SalesByCustomerDocument({ title, from, to, currency, statusLabel
           <ExportLegend items={chartLegendItems} />
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-5">
+        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-5 overflow-x-auto">
           <div className="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-600">Ranking de clientes</div>
-          <table className="w-full table-fixed border-collapse text-sm">
+          <table className="w-full min-w-[1100px] table-fixed border-collapse text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
-                <th className="px-3 py-2">Cliente</th>
-                <th className="px-3 py-2">Ciudad</th>
-                <th className="px-3 py-2 text-right">Ordenes</th>
-                <th className="px-3 py-2 text-right">Cantidad</th>
-                <th className="px-3 py-2 text-right">Total</th>
+                <th className="px-3 py-2 w-[18%]">Cliente</th>
+                <th className="px-3 py-2 w-[12%]">Departamento</th>
+                <th className="px-3 py-2 w-[8%] text-right">Ordenes</th>
+                <th className="px-3 py-2 w-[10%] text-right">Cantidad</th>
+                <th className="px-3 py-2 w-[14%] text-right">Total</th>
+                <th className="px-3 py-2 w-[16%]">Pago</th>
+                <th className="px-3 py-2 w-[22%]">Metodo (comprobante)</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
-                <tr key={item.customerName} className="border-b border-slate-100 align-top">
-                  <td className="px-3 py-3 font-medium">{item.customerName}</td>
-                  <td className="px-3 py-3">{item.city ?? '-'}</td>
-                  <td className="px-3 py-3 text-right tabular-nums">{formatInteger(item.ordersCount)}</td>
-                  <td className="px-3 py-3 text-right tabular-nums">{formatInteger(item.quantity)}</td>
-                  <td className="px-3 py-3 text-right font-semibold text-emerald-700 tabular-nums">{money(item.amount)} {currency}</td>
-                </tr>
-              ))}
+              {items.map((item) => {
+                const paid = item.paidOrdersCount ?? 0
+                const ords = item.ordersCount ?? 0
+                const payLabel = paid === 0 ? 'Pendiente' : paid >= ords ? `Completo ${paid}/${ords}` : `Parcial ${paid}/${ords}`
+                const payDate = item.lastPaidAt ? new Date(item.lastPaidAt).toLocaleDateString('es-BO') : null
+                const methods = paymentModeShort(item.paymentModes)
+                const hasReceipt = item.hasAnyReceipt ? ' 📎' : ''
+                return (
+                  <tr key={item.customerName} className="border-b border-slate-100 align-top">
+                    <td className="px-3 py-3 font-medium">{item.customerName}</td>
+                    <td className="px-3 py-3">{item.department ?? '-'}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{formatInteger(item.ordersCount)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{formatInteger(item.quantity)}</td>
+                    <td className="px-3 py-3 text-right font-semibold text-emerald-700 tabular-nums">{money(item.amount)} {currency}</td>
+                    <td className="px-3 py-3">
+                      <div>{payLabel}</div>
+                      {payDate && <div className="text-xs text-slate-500">{payDate}</div>}
+                    </td>
+                    <td className="px-3 py-3">{methods}{hasReceipt}</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>

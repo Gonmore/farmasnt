@@ -9,6 +9,7 @@ import { useAuth } from '../../providers/AuthProvider'
 import { useTenant } from '../../providers/TenantProvider'
 import { EyeIcon, CheckCircleIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline'
 import { exportReactNodeToPdf } from '../../lib/exportPdf'
+import { exportToXlsx, type XlsxSheet } from '../../lib/exportXlsx'
 import { PaymentsMonthlyDocument } from '../../components/reports/PaymentsMonthlyDocument'
 
 type PaymentStatus = 'DUE' | 'PAID' | 'ALL'
@@ -47,6 +48,11 @@ type PaymentsMonthlyGroup = {
     paidAt: string | null
     total: number
     remaining: number
+    paymentMethod?: string | null
+    paymentReceiptType?: string | null
+    paymentReceiptRef?: string | null
+    hasReceipt?: boolean
+    paymentDate?: string | null
   }>
 }
 
@@ -61,6 +67,13 @@ type ListResponse = { items: PaymentListItem[]; nextCursor: string | null }
 
 type PaymentReceiptType = 'CASH' | 'TRANSFER_QR' | 'CHECK'
 type PaymentProofUpload = { uploadUrl: string; publicUrl: string; key: string; method?: string }
+
+function toLocalDateInputValue(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
 
 type OrderPayment = {
   id: string
@@ -122,6 +135,7 @@ async function markPaid(
     paymentReceiptRef?: string
     paymentReceiptPhotoUrl?: string
     paymentReceiptPhotoKey?: string
+    paidAt?: string
   },
 ): Promise<void> {
   await apiFetch(`/api/v1/sales/payments/${encodeURIComponent(input.id)}/pay`, {
@@ -135,6 +149,7 @@ async function markPaid(
       paymentReceiptRef: input.paymentReceiptRef,
       paymentReceiptPhotoUrl: input.paymentReceiptPhotoUrl,
       paymentReceiptPhotoKey: input.paymentReceiptPhotoKey,
+      paidAt: input.paidAt,
     }),
   })
 }
@@ -171,6 +186,7 @@ export function PaymentsPage() {
   const [receiptFile, setReceiptFile] = useState<File | null>(null)
   const [receiptError, setReceiptError] = useState('')
   const [uploadingProof, setUploadingProof] = useState(false)
+  const [paidAtInput, setPaidAtInput] = useState(() => toLocalDateInputValue(new Date()))
   const [paymentDetail, setPaymentDetail] = useState<PaymentListItem | null>(null)
   const [monthReportOpen, setMonthReportOpen] = useState(false)
   const [showMonthlyResult, setShowMonthlyResult] = useState(false)
@@ -200,6 +216,7 @@ export function PaymentsPage() {
       paymentReceiptRef?: string
       paymentReceiptPhotoUrl?: string
       paymentReceiptPhotoKey?: string
+      paidAt?: string
     }) => markPaid(auth.accessToken!, vars),
     onSuccess: async () => {
       await Promise.all([
@@ -231,7 +248,9 @@ export function PaymentsPage() {
     setReceiptType('CASH')
     setReceiptRef('')
     setReceiptPhoto(null)
+    setReceiptFile(null)
     setReceiptError('')
+    setPaidAtInput(toLocalDateInputValue(new Date()))
     setPayModalOpen(true)
   }
 
@@ -467,10 +486,18 @@ export function PaymentsPage() {
               value={receiptType}
               onChange={(e) => setReceiptType(e.target.value as PaymentReceiptType)}
               options={[
-                { value: 'CASH', label: 'Al contado' },
+                { value: 'CASH', label: 'En efectivo' },
                 { value: 'TRANSFER_QR', label: 'Transferencia/QR' },
                 { value: 'CHECK', label: 'Cheque' },
               ]}
+              disabled={payMutation.isPending}
+            />
+
+            <Input
+              label="Fecha de pago"
+              type="date"
+              value={paidAtInput}
+              onChange={(e) => setPaidAtInput(e.target.value)}
               disabled={payMutation.isPending}
             />
 
@@ -539,6 +566,15 @@ export function PaymentsPage() {
                  disabled={!payTarget || payMutation.isPending}
                  onClick={async () => {
                    if (!payTarget || !auth.accessToken) return
+                   if (!paidAtInput) {
+                     setReceiptError('Ingrese la fecha de pago.')
+                     return
+                   }
+                   const paidAtDate = new Date(`${paidAtInput}T12:00:00`)
+                   if (Number.isNaN(paidAtDate.getTime())) {
+                     setReceiptError('Fecha de pago inválida.')
+                     return
+                   }
 
                    const remaining = Number(payTarget.remaining)
                    const resolvedAmount = amountType === 'TOTAL' ? remaining : Number(partialAmount)
@@ -558,14 +594,13 @@ export function PaymentsPage() {
                    const hasPhoto = !!receiptPhoto?.url || !!receiptFile
                    if (needsProof && !hasRef && !hasPhoto) {
                      setReceiptError(receiptType === 'CHECK'
-                       ? 'Ingrese el número de cheque o suba una imagen.'
-                       : 'Ingrese número de transacción o suba una imagen.')
+                       ? 'Ingrese el número de cheque o suba una imagen/PDF.'
+                       : 'Ingrese número de transacción o suba una imagen/PDF.')
                      return
                    }
 
                    setReceiptError('')
 
-                   // Upload proof file first, then confirm payment
                    let photoUrl: string | undefined
                    let photoKey: string | undefined
 
@@ -578,11 +613,11 @@ export function PaymentsPage() {
                          body: receiptFile,
                          headers: { 'Content-Type': receiptFile.type },
                        })
-                       if (!res.ok) throw new Error('No se pudo subir la imagen')
+                       if (!res.ok) throw new Error('No se pudo subir el archivo')
                        photoUrl = presign.publicUrl
                        photoKey = presign.key
                      } catch (err: any) {
-                       setReceiptError(err?.message ?? 'No se pudo subir la imagen')
+                       setReceiptError(err?.message ?? 'No se pudo subir el archivo')
                        setUploadingProof(false)
                        return
                      } finally {
@@ -602,6 +637,7 @@ export function PaymentsPage() {
                      paymentReceiptRef: receiptRef.trim() || undefined,
                      paymentReceiptPhotoUrl: photoUrl,
                      paymentReceiptPhotoKey: photoKey,
+                     paidAt: paidAtDate.toISOString(),
                    })
                  }}
                >
@@ -669,10 +705,49 @@ export function PaymentsPage() {
             isOpen={true}
             onClose={() => setShowMonthlyResult(false)}
             title={`Pagos ${monthName(reportMonth)} ${reportYear}`}
-            maxWidth="5xl"
+            maxWidth="6xl"
             actions={
               <>
                 <Button size="sm" variant="ghost" onClick={() => setShowMonthlyResult(false)}>Cerrar</Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const data = monthReportQuery.data
+                    if (!data) return
+                    const allOrders = data.groups.flatMap((g) => g.orders.map((o) => ({ ...o, dept: g.department })))
+                    const rows = allOrders.map((o) => ({
+                      Orden: o.number,
+                      Cliente: o.customerName,
+                      Departamento: (o.customerDepartment || o.dept || '-').toString().toUpperCase(),
+                      Total: o.total,
+                      Pagado: o.paidAmount,
+                      Saldo: o.remaining,
+                      'Método de pago': paymentMethodLabelShort(o.paymentMethod ?? o.paymentReceiptType),
+                      'Fecha de pago': o.paymentDate ? new Date(o.paymentDate).toLocaleDateString('es-BO') : (o.paidAt ? new Date(o.paidAt).toLocaleDateString('es-BO') : '-'),
+                      Comprobante: o.hasReceipt ? 'Sí' : 'No',
+                      Estado: o.remaining === 0 ? 'COMPLETO' : 'PARCIAL',
+                    }))
+                    exportToXlsx(`pagos-mensuales-${data.year}-${data.month.toString().padStart(2, '0')}.xlsx`, [
+                      { name: 'Detalle', rows },
+                      {
+                        name: 'Resumen',
+                        rows: data.groups
+                          .filter((g) => g.paymentCount > 0)
+                          .sort((a, b) => b.totalReceived - a.totalReceived)
+                          .map((g) => ({
+                            Departamento: g.department ? g.department.toUpperCase() : '-',
+                            'Total recibido': g.totalReceived,
+                            '# Pagos': g.paymentCount,
+                            Órdenes: g.orders.length,
+                            '# Clientes': new Set(g.orders.map((x) => x.customerId)).size,
+                          })),
+                      },
+                    ])
+                  }}
+                >
+                  Exportar Excel
+                </Button>
                 <Button
                   size="sm"
                   variant="primary"
@@ -694,7 +769,7 @@ export function PaymentsPage() {
                         subtitle: `${monthName(data.month)} ${data.year}`,
                         logoUrl: tenant?.branding?.logoUrl ?? undefined,
                         headerColor: '#3B82F6',
-                        captureWidthPx: 1200,
+                        captureWidthPx: 1400,
                       },
                     )
                   }}
@@ -1017,9 +1092,12 @@ function monthName(month: number): string {
 
 function MonthlyReportResult({ data, currency }: { data: PaymentsMonthlyResponse; currency: string }) {
   const departmentCount = data.groups.filter((g) => g.paymentCount > 0).length
+  const allOrders = data.groups
+    .flatMap((g) => g.orders.map((o) => ({ ...o, dept: g.department })))
+    .sort((a, b) => (b.paymentDate ?? b.paidAt ?? '0').localeCompare(a.paymentDate ?? a.paidAt ?? '0'))
 
   return (
-    <div className="space-y-4 text-sm">
+    <div className="space-y-6 text-sm">
       <div className="grid grid-cols-2 gap-4">
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-700 dark:bg-slate-800">
           <div className="text-xs font-semibold text-slate-500 uppercase dark:text-slate-400">Total recibido</div>
@@ -1042,7 +1120,7 @@ function MonthlyReportResult({ data, currency }: { data: PaymentsMonthlyResponse
                 <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300"># Pagos</th>
                 <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300">Órdenes</th>
                 <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300"># Clientes</th>
-                  </tr>
+              </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
               {data.groups
@@ -1060,6 +1138,44 @@ function MonthlyReportResult({ data, currency }: { data: PaymentsMonthlyResponse
                     </tr>
                   )
                 })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Detalle de órdenes pagadas</div>
+        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+          <table className="min-w-full text-sm">
+            <thead className="bg-slate-50 dark:bg-slate-800">
+              <tr>
+                <th className="px-2 py-2 text-left font-semibold text-slate-700 dark:text-slate-300">Orden</th>
+                <th className="px-2 py-2 text-left font-semibold text-slate-700 dark:text-slate-300">Cliente</th>
+                <th className="px-2 py-2 text-left font-semibold text-slate-700 dark:text-slate-300">Depto.</th>
+                <th className="px-2 py-2 text-right font-semibold text-slate-700 dark:text-slate-300">Total</th>
+                <th className="px-2 py-2 text-right font-semibold text-slate-700 dark:text-slate-300">Pagado</th>
+                <th className="px-2 py-2 text-right font-semibold text-slate-700 dark:text-slate-300">Saldo</th>
+                <th className="px-2 py-2 text-left font-semibold text-slate-700 dark:text-slate-300">Método</th>
+                <th className="px-2 py-2 text-left font-semibold text-slate-700 dark:text-slate-300">Fecha pago</th>
+                <th className="px-2 py-2 text-center font-semibold text-slate-700 dark:text-slate-300">Comprobante</th>
+                <th className="px-2 py-2 text-left font-semibold text-slate-700 dark:text-slate-300">Estado</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+              {allOrders.map((o, idx) => (
+                <tr key={`${o.number}-${idx}`}>
+                  <td className="px-2 py-2 font-mono text-xs text-slate-900 dark:text-slate-200">{o.number}</td>
+                  <td className="px-2 py-2 text-slate-900 dark:text-slate-200">{o.customerName}</td>
+                  <td className="px-2 py-2 text-slate-600 dark:text-slate-400">{(o.customerDepartment || o.dept || '-').toString().toUpperCase()}</td>
+                  <td className="px-2 py-2 text-right text-slate-600 dark:text-slate-400">{formatMoney(o.total)}</td>
+                  <td className="px-2 py-2 text-right font-medium text-emerald-700">{formatMoney(o.paidAmount)}</td>
+                  <td className="px-2 py-2 text-right text-slate-600 dark:text-slate-400">{formatMoney(o.remaining)}</td>
+                  <td className="px-2 py-2 text-slate-700 dark:text-slate-300">{paymentMethodLabelShort(o.paymentMethod ?? o.paymentReceiptType)}</td>
+                  <td className="px-2 py-2 text-slate-600 dark:text-slate-400">{o.paymentDate ? new Date(o.paymentDate).toLocaleDateString('es-BO') : (o.paidAt ? new Date(o.paidAt).toLocaleDateString('es-BO') : '-')}</td>
+                  <td className="px-2 py-2 text-center text-slate-600 dark:text-slate-400">{o.hasReceipt ? 'Sí' : 'No'}</td>
+                  <td className="px-2 py-2 text-slate-600 dark:text-slate-400">{o.remaining === 0 ? 'COMPLETO' : 'PARCIAL'}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

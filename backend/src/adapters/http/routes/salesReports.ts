@@ -250,15 +250,70 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
       const tenantId = request.auth!.tenantId
       const { from, to, take, status, warehouseId, locationId } = parsed.data
 
-      const rows = await db.$queryRaw<SalesByCustomerRow[]>`
+      const rows = await db.$queryRaw<Array<{
+        customerId: string
+        customerName: string
+        city: string | null
+        department: string | null
+        ordersCount: bigint | number
+        quantity: string | null
+        amount: string | null
+        paidOrdersCount: bigint | number
+        lastPaidAt: Date | null
+        paymentModes: string | null
+        hasAnyReceipt: boolean | null
+        hasPartial: boolean | null
+      }>>`
         SELECT
           c.id as "customerId",
           c.name as "customerName",
           c.city as "city",
-           c."department" as "department",
+          c."department" as "department",
           count(distinct so.id) as "ordersCount",
           sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity ELSE COALESCE(loc_match."matchedQty", 0) END)::text as "quantity",
-          sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity * sol."unitPrice" ELSE COALESCE(loc_match."matchedQty", 0) * sol."unitPrice" END)::text as "amount"
+          sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity * sol."unitPrice" ELSE COALESCE(loc_match."matchedQty", 0) * sol."unitPrice" END)::text as "amount",
+          count(distinct CASE WHEN so."paidAt" IS NOT NULL THEN so.id END) as "paidOrdersCount",
+          max(so."paidAt") as "lastPaidAt",
+          (
+            SELECT string_agg(DISTINCT pm."paymentMode", ', ' ORDER BY pm."paymentMode")
+            FROM "SalesOrderPayment" pm
+            JOIN "SalesOrder" so2 ON so2.id = pm."salesOrderId"
+            WHERE so2."tenantId" = ${tenantId}
+              AND so2."customerId" = c.id
+              AND (${from ?? null}::timestamptz IS NULL OR so2."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so2."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so2.status = ${status ?? null}::"SalesOrderStatus")
+          ) as "paymentModes",
+          EXISTS (
+            SELECT 1
+            FROM "SalesOrder" so3
+            LEFT JOIN "SalesOrderPayment" pm2 ON pm2."salesOrderId" = so3.id
+            WHERE so3."tenantId" = ${tenantId}
+              AND so3."customerId" = c.id
+              AND (${from ?? null}::timestamptz IS NULL OR so3."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so3."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so3.status = ${status ?? null}::"SalesOrderStatus")
+              AND (
+                so3."paymentReceiptPhotoUrl" IS NOT NULL
+                OR so3."paymentReceiptPhotoKey" IS NOT NULL
+                OR (so3."paymentReceiptRef" IS NOT NULL AND btrim(so3."paymentReceiptRef") <> '')
+                OR pm2."paymentReceiptPhotoUrl" IS NOT NULL
+                OR pm2."paymentReceiptPhotoKey" IS NOT NULL
+                OR (pm2."paymentReceiptRef" IS NOT NULL AND btrim(pm2."paymentReceiptRef") <> '')
+              )
+          ) as "hasAnyReceipt",
+          EXISTS (
+            SELECT 1
+            FROM "SalesOrder" so4
+            WHERE so4."tenantId" = ${tenantId}
+              AND so4."customerId" = c.id
+              AND (${from ?? null}::timestamptz IS NULL OR so4."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so4."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so4.status = ${status ?? null}::"SalesOrderStatus")
+              AND (
+                (SELECT count(*) FROM "SalesOrderPayment" pcount WHERE pcount."salesOrderId" = so4.id) > 1
+              )
+          ) as "hasPartial"
         FROM "SalesOrder" so
         JOIN "Customer" c
           ON c.id = so."customerId"
@@ -308,6 +363,11 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
         ordersCount: Number(r.ordersCount),
         quantity: r.quantity ?? '0',
         amount: r.amount ?? '0',
+        paidOrdersCount: Number(r.paidOrdersCount ?? 0),
+        lastPaidAt: r.lastPaidAt ? r.lastPaidAt.toISOString() : null,
+        paymentModes: r.paymentModes ?? null,
+        hasAnyReceipt: Boolean(r.hasAnyReceipt),
+        hasPartial: Boolean(r.hasPartial),
       }))
 
       return reply.send({ items })
@@ -329,12 +389,80 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
       if (branchDepartmentsOfMissing(request)) return reply.status(409).send({ message: 'Seleccione su sucursal antes de continuar' })
       const branchDepartments = branchDepartmentsOf(request)
 
-      const rows = await db.$queryRaw<SalesByDepartmentRow[]>`
+      const rows = await db.$queryRaw<Array<{
+        department: string | null
+        ordersCount: bigint
+        quantity: string | null
+        amount: string | null
+        paidOrdersCount: bigint | number
+        lastPaidAt: Date | null
+        paymentModes: string | null
+        hasAnyReceipt: boolean | null
+        hasPartial: boolean | null
+        lastReceiptPhotoUrl: string | null
+      }>>`
         SELECT
           COALESCE(NULLIF(so."deliveryDepartment", ''), NULLIF(c."department", ''), 'Sin departamento') as "department",
           count(distinct so.id) as "ordersCount",
           sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity ELSE COALESCE(loc_match."matchedQty", 0) END)::text as "quantity",
-          sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity * sol."unitPrice" ELSE COALESCE(loc_match."matchedQty", 0) * sol."unitPrice" END)::text as "amount"
+          sum(CASE WHEN ${warehouseId ?? null}::text IS NULL AND ${locationId ?? null}::text IS NULL THEN sol.quantity * sol."unitPrice" ELSE COALESCE(loc_match."matchedQty", 0) * sol."unitPrice" END)::text as "amount",
+          count(distinct CASE WHEN so."paidAt" IS NOT NULL THEN so.id END) as "paidOrdersCount",
+          max(so."paidAt") as "lastPaidAt",
+          (
+            SELECT string_agg(DISTINCT pm."paymentMode", ', ' ORDER BY pm."paymentMode")
+            FROM "SalesOrderPayment" pm
+            JOIN "SalesOrder" so2 ON so2.id = pm."salesOrderId"
+            JOIN "Customer" c2 ON c2.id = so2."customerId"
+            WHERE so2."tenantId" = ${tenantId}
+              AND (${from ?? null}::timestamptz IS NULL OR so2."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so2."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so2.status = ${status ?? null}::"SalesOrderStatus")
+              AND COALESCE(NULLIF(so2."deliveryDepartment", ''), NULLIF(c2."department", ''), 'Sin departamento') = COALESCE(NULLIF(so."deliveryDepartment", ''), NULLIF(c."department", ''), 'Sin departamento')
+          ) as "paymentModes",
+          EXISTS (
+            SELECT 1
+            FROM "SalesOrder" so3
+            JOIN "Customer" c3 ON c3.id = so3."customerId"
+            LEFT JOIN "SalesOrderPayment" pm2 ON pm2."salesOrderId" = so3.id
+            WHERE so3."tenantId" = ${tenantId}
+              AND (${from ?? null}::timestamptz IS NULL OR so3."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so3."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so3.status = ${status ?? null}::"SalesOrderStatus")
+              AND COALESCE(NULLIF(so3."deliveryDepartment", ''), NULLIF(c3."department", ''), 'Sin departamento') = COALESCE(NULLIF(so."deliveryDepartment", ''), NULLIF(c."department", ''), 'Sin departamento')
+              AND (
+                so3."paymentReceiptPhotoUrl" IS NOT NULL
+                OR so3."paymentReceiptPhotoKey" IS NOT NULL
+                OR (so3."paymentReceiptRef" IS NOT NULL AND btrim(so3."paymentReceiptRef") <> '')
+                OR pm2."paymentReceiptPhotoUrl" IS NOT NULL
+                OR pm2."paymentReceiptPhotoKey" IS NOT NULL
+                OR (pm2."paymentReceiptRef" IS NOT NULL AND btrim(pm2."paymentReceiptRef") <> '')
+              )
+          ) as "hasAnyReceipt",
+          EXISTS (
+            SELECT 1
+            FROM "SalesOrder" so4
+            JOIN "Customer" c4 ON c4.id = so4."customerId"
+            WHERE so4."tenantId" = ${tenantId}
+              AND (${from ?? null}::timestamptz IS NULL OR so4."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so4."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so4.status = ${status ?? null}::"SalesOrderStatus")
+              AND COALESCE(NULLIF(so4."deliveryDepartment", ''), NULLIF(c4."department", ''), 'Sin departamento') = COALESCE(NULLIF(so."deliveryDepartment", ''), NULLIF(c."department", ''), 'Sin departamento')
+              AND (SELECT count(*) FROM "SalesOrderPayment" pcount WHERE pcount."salesOrderId" = so4.id) > 1
+          ) as "hasPartial",
+          (
+            SELECT pm3."paymentReceiptPhotoUrl"
+            FROM "SalesOrderPayment" pm3
+            JOIN "SalesOrder" so5 ON so5.id = pm3."salesOrderId"
+            JOIN "Customer" c5 ON c5.id = so5."customerId"
+            WHERE so5."tenantId" = ${tenantId}
+              AND pm3."paymentReceiptPhotoUrl" IS NOT NULL
+              AND COALESCE(NULLIF(so5."deliveryDepartment", ''), NULLIF(c5."department", ''), 'Sin departamento') = COALESCE(NULLIF(so."deliveryDepartment", ''), NULLIF(c."department", ''), 'Sin departamento')
+              AND (${from ?? null}::timestamptz IS NULL OR so5."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so5."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so5.status = ${status ?? null}::"SalesOrderStatus")
+            ORDER BY pm3."createdAt" DESC NULLS LAST
+            LIMIT 1
+          ) as "lastReceiptPhotoUrl"
         FROM "SalesOrder" so
         JOIN "Customer" c
           ON c.id = so."customerId"
@@ -374,9 +502,8 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
               AND sm2."referenceId" = so."number"
               AND sm2."fromLocationId" = ${locationId ?? null}
           ))
-        GROUP BY 1
+        GROUP BY c.id, c.name, c.city, c."department"
         ORDER BY sum(sol.quantity * sol."unitPrice") DESC NULLS LAST
-        LIMIT ${take}
       `
 
       const items = rows.map((r) => ({
@@ -384,6 +511,12 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
         ordersCount: Number(r.ordersCount),
         quantity: r.quantity ?? '0',
         amount: r.amount ?? '0',
+        paidOrdersCount: Number(r.paidOrdersCount ?? 0),
+        lastPaidAt: r.lastPaidAt ? r.lastPaidAt.toISOString() : null,
+        paymentModes: r.paymentModes ?? null,
+        hasAnyReceipt: Boolean(r.hasAnyReceipt),
+        hasPartial: Boolean(r.hasPartial),
+        lastReceiptPhotoUrl: r.lastReceiptPhotoUrl ?? null,
       }))
 
       return reply.send({ items })
@@ -989,6 +1122,7 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
         paymentModes: string | null
         hasAnyReceipt: boolean | null
         hasPartial: boolean | null
+        lastReceiptPhotoUrl: string | null
       }>>`
         SELECT
           c.id as "customerId",
@@ -1039,11 +1173,23 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
               AND (
                 (SELECT count(*) FROM "SalesOrderPayment" pcount WHERE pcount."salesOrderId" = so4.id) > 1
               )
-          ) as "hasPartial"
+          ) as "hasPartial",
+          (
+            SELECT pm3."paymentReceiptPhotoUrl"
+            FROM "SalesOrderPayment" pm3
+            JOIN "SalesOrder" so5 ON so5.id = pm3."salesOrderId"
+            WHERE so5."tenantId" = ${tenantId}
+              AND so5."customerId" = c.id
+              AND pm3."paymentReceiptPhotoUrl" IS NOT NULL
+              AND (${from ?? null}::timestamptz IS NULL OR so5."createdAt" >= ${from ?? null})
+              AND (${to ?? null}::timestamptz IS NULL OR so5."createdAt" < ${to ?? null})
+              AND (${status ?? null}::text IS NULL OR so5.status = ${status ?? null}::"SalesOrderStatus")
+            ORDER BY pm3."createdAt" DESC NULLS LAST
+            LIMIT 1
+          ) as "lastReceiptPhotoUrl"
         FROM "SalesOrder" so
         JOIN "Customer" c
           ON c.id = so."customerId"
-          AND c."tenantId" = so."tenantId"
         JOIN "SalesOrderLine" sol
           ON sol."salesOrderId" = so.id
           AND sol."tenantId" = so."tenantId"

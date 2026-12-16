@@ -119,7 +119,7 @@ export function SalesByDepartmentDocument({ title, from, to, currency, statusLab
           <ExportLegend items={chartLegendItems} className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-slate-700" />
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-5">
+          <div className="rounded-2xl border border-slate-200 bg-white px-4 py-5">
           <div className="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-600">Ranking de departamentos</div>
             <table className="w-full table-fixed border-collapse text-sm">
               <thead>
@@ -128,18 +128,30 @@ export function SalesByDepartmentDocument({ title, from, to, currency, statusLab
                   <th className="px-3 py-2 text-right">Ordenes</th>
                   <th className="px-3 py-2 text-right">Cantidad</th>
                   <th className="px-3 py-2 text-right">Total</th>
+                  <th className="px-3 py-2">Pago</th>
+                  <th className="px-3 py-2">Metodo (comprobante)</th>
                   <th className="px-3 py-2 text-right">Participacion</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((item) => {
                 const participation = totalAmount > 0 ? (item.amount / totalAmount) * 100 : 0
+                const paid = item.paidOrdersCount ?? 0
+                const ords = item.ordersCount ?? 0
+                const payLabel = paid === 0 ? 'Pendiente' : paid >= ords ? `Completo ${paid}/${ords}` : `Parcial ${paid}/${ords}`
+                const payDate = item.lastPaidAt ? new Date(item.lastPaidAt).toLocaleDateString('es-BO') : null
+                const methods = paymentModeShort(item.paymentModes)
                 return (
                   <tr key={item.department} className="border-b border-slate-100 align-top">
                     <td className="px-3 py-3 font-medium">{item.department}</td>
                     <td className="px-3 py-3 text-right tabular-nums">{formatInteger(item.ordersCount)}</td>
                     <td className="px-3 py-3 text-right tabular-nums">{formatInteger(item.quantity)}</td>
                     <td className="px-3 py-3 text-right font-semibold text-emerald-700 tabular-nums">{money(item.amount)} {currency}</td>
+                    <td className="px-3 py-3">
+                      <div>{payLabel}</div>
+                      {payDate && <div className="text-xs text-slate-500">{payDate}</div>}
+                    </td>
+                    <td className="px-3 py-3">{methods}{item.hasAnyReceipt ? ' 📎' : ''}</td>
                     <td className="px-3 py-3 text-right tabular-nums">{participation.toFixed(1)}%</td>
                   </tr>
                 )
@@ -186,9 +198,9 @@ export function SalesByDepartmentDocument({ title, from, to, currency, statusLab
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right font-semibold text-emerald-700 tabular-nums">{money(order.total)} {currency}</td>
-                        <td className="px-4 py-3">{new Date(order.createdAt).toLocaleDateString()}</td>
-                        <td className="px-4 py-3 text-center">{order.deliveredAt ? 'Si' : 'No'}</td>
-                        <td className="px-4 py-3 text-center">{order.paidAt ? 'Si' : 'No'}</td>
+                      <td className="px-4 py-3">{new Date(order.createdAt).toLocaleDateString()}</td>
+                      <td className="px-4 py-3 text-center">{order.deliveredAt ? 'Si' : 'No'}</td>
+                      <td className="px-4 py-3 text-center">{order.paidAt ? 'Sí' : 'No'}</td>
                       </tr>
                     ))}
                   </tbody>
