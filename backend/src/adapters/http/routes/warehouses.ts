@@ -596,12 +596,10 @@ export async function registerWarehouseRoutes(app: FastifyInstance): Promise<voi
             data: { isActive: false },
           })
           for (const dept of normalizedDepts) {
-            await tx.warehouseServedDepartment.create({
-              data: {
-                tenantId,
-                warehouseId,
-                department: dept,
-              },
+            await tx.warehouseServedDepartment.upsert({
+              where: { tenantId_warehouseId_department: { tenantId, warehouseId, department: dept } },
+              create: { tenantId, warehouseId, department: dept, isActive: true },
+              update: { isActive: true },
             })
           }
           const servedDepartments = await tx.warehouseServedDepartment.findMany({
@@ -618,6 +616,7 @@ export async function registerWarehouseRoutes(app: FastifyInstance): Promise<voi
           if (Array.isArray(meta) && meta.includes('tenantId') && meta.includes('department')) {
             return reply.status(409).send({ message: 'Uno o más departamentos ya están asignados a otra sucursal' })
           }
+          return reply.status(409).send({ message: 'Uno o más departamentos ya están asignados a otra sucursal' })
         }
         throw e
       }

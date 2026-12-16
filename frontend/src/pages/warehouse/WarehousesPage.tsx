@@ -6,7 +6,7 @@ import { formatDateOnlyUtc } from '../../lib/date'
 import { getProductLabel } from '../../lib/productName'
 import { useAuth } from '../../providers/AuthProvider'
 import { useTenant } from '../../providers/TenantProvider'
-import { MainLayout, PageContainer, Table, Loading, ErrorState, EmptyState, PaginationCursor, Button, Modal, Input, Select, CitySelector, AdminLevel1Selector } from '../../components'
+import { MainLayout, PageContainer, Table, Loading, ErrorState, EmptyState, PaginationCursor, Button, Modal, Input, Select, AdminLevel1Selector } from '../../components'
 import { useNavigation } from '../../hooks'
 import { PencilIcon, ArrowPathIcon, MapPinIcon, PlusIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { normalizeCountryCode } from '../../components/geo/countryUtils'
@@ -382,7 +382,7 @@ export function WarehousesPage() {
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
               Departamento (principal)
             </label>
-               <CitySelector
+               <AdminLevel1Selector
                 countryCode={tenantCountryCode}
                 value={createCity}
                 onChange={setCreateCity}
@@ -442,6 +442,8 @@ export function WarehousesPage() {
         onClose={handleCancelEdit}
         title="Editar Sucursal"
         maxWidth="sm"
+        closeOnBackdropClick={false}
+        closeOnEsc={false}
       >
         <div className="space-y-4">
           <div>
@@ -471,7 +473,7 @@ export function WarehousesPage() {
 
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Departamento (principal)</label>
-            <CitySelector
+            <AdminLevel1Selector
               countryCode={tenantCountryCode}
               value={editCity}
               onChange={setEditCity}
