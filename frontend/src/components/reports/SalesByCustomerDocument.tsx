@@ -162,7 +162,6 @@ export function SalesByCustomerDocument({ title, from, to, currency, statusLabel
                 const payLabel = paid === 0 ? 'Pendiente' : paid >= ords ? `Completo ${paid}/${ords}` : `Parcial ${paid}/${ords}`
                 const payDate = item.lastPaidAt ? new Date(item.lastPaidAt).toLocaleDateString('es-BO') : null
                 const methods = paymentModeShort(item.paymentModes)
-                const hasReceipt = item.hasAnyReceipt ? ' 📎' : ''
                 return (
                   <tr key={item.customerName} className="border-b border-slate-100 align-top">
                     <td className="px-3 py-3 font-medium">{item.customerName}</td>
@@ -174,7 +173,22 @@ export function SalesByCustomerDocument({ title, from, to, currency, statusLabel
                       <div>{payLabel}</div>
                       {payDate && <div className="text-xs text-slate-500">{payDate}</div>}
                     </td>
-                    <td className="px-3 py-3">{methods}{item.hasAnyReceipt ? (item.lastReceiptPhotoUrl ? ' 📎 (web)' : ' 📎') : ''}</td>
+                    <td className="px-3 py-3">
+                      <span>{methods}</span>
+                      {item.hasAnyReceipt && item.lastReceiptPhotoUrl ? (
+                        <a
+                          href={item.lastReceiptPhotoUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="ml-1 inline-block"
+                          title="Ver comprobante"
+                        >
+                          📎
+                        </a>
+                      ) : item.hasAnyReceipt ? (
+                        <span className="ml-1" title="Comprobante registrado">📎</span>
+                      ) : null}
+                    </td>
                   </tr>
                 )
               })}

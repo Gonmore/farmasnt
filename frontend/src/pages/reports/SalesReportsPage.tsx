@@ -45,30 +45,16 @@ type SalesByCustomerItem = {
   ordersCount: number
   quantity: string
   amount: string
-  paidOrdersCount: number
-  lastPaidAt: string | null
-  paymentModes: string | null
-  hasAnyReceipt: boolean
-  hasPartial: boolean
-  lastReceiptPhotoUrl: string | null
+  paidOrdersCount?: number
+  lastPaidAt?: string | null
+  paymentModes?: string | null
+  hasAnyReceipt?: boolean
+  hasPartial?: boolean
+  lastReceiptPhotoUrl?: string | null
 }
 
 type SalesByDepartmentItem = {
   department: string
-  ordersCount: number
-  quantity: string
-  amount: string
-  paidOrdersCount: number
-  lastPaidAt: string | null
-  paymentModes: string | null
-  hasAnyReceipt: boolean
-  hasPartial: boolean
-  lastReceiptPhotoUrl: string | null
-}
-
-type SalesBySellerItem = {
-  sellerId: string | null
-  sellerName: string
   ordersCount: number
   quantity: string
   amount: string
@@ -78,6 +64,14 @@ type SalesBySellerItem = {
   hasAnyReceipt?: boolean
   hasPartial?: boolean
   lastReceiptPhotoUrl?: string | null
+}
+
+type SalesBySellerItem = {
+  sellerId: string | null
+  sellerName: string
+  ordersCount: number
+  quantity: string
+  amount: string
 }
 
 type SalesTopProductItem = {
@@ -642,7 +636,6 @@ export function SalesReportsPage() {
   const [drillDownTitle, setDrillDownTitle] = useState('')
   const [drillDownType, setDrillDownType] = useState<'department' | 'customer' | 'product' | null>(null)
   const [drillDownParam, setDrillDownParam] = useState<string>('')
-  const [receiptModalUrl, setReceiptModalUrl] = useState<string | null>(null)
 
   const [collapsedWarehouses, setCollapsedWarehouses] = useState<Set<string>>(new Set())
   const toggleWarehouseCollapse = (code: string) => {
@@ -764,11 +757,11 @@ export function SalesReportsPage() {
       ordersCount: item.ordersCount,
       quantity: toNumber(item.quantity),
       amount: toNumber(item.amount),
-      paidOrdersCount: item.paidOrdersCount ?? 0,
+      paidOrdersCount: Number(item.paidOrdersCount ?? 0),
       lastPaidAt: item.lastPaidAt ?? null,
       paymentModes: item.paymentModes ?? null,
-      hasAnyReceipt: item.hasAnyReceipt ?? false,
-      hasPartial: item.hasPartial ?? false,
+      hasAnyReceipt: Boolean(item.hasAnyReceipt),
+      hasPartial: Boolean(item.hasPartial),
       lastReceiptPhotoUrl: item.lastReceiptPhotoUrl ?? null,
     }))
 
@@ -793,16 +786,6 @@ export function SalesReportsPage() {
 
     return { departmentItems, departmentDetails }
   }
-      }),
-    )
-
-    return { departmentItems, departmentDetails }
-  }
-      }),
-    )
-
-    return { departmentItems, departmentDetails }
-  }
 
   const buildSalesByCustomerStructuredReport = async () => {
     if (!auth.accessToken) throw new Error('Sesión no disponible para exportar')
@@ -814,11 +797,11 @@ export function SalesReportsPage() {
       ordersCount: item.ordersCount,
       quantity: toNumber(item.quantity),
       amount: toNumber(item.amount),
-      paidOrdersCount: item.paidOrdersCount ?? 0,
+      paidOrdersCount: Number(item.paidOrdersCount ?? 0),
       lastPaidAt: item.lastPaidAt ?? null,
       paymentModes: item.paymentModes ?? null,
-      hasAnyReceipt: item.hasAnyReceipt ?? false,
-      hasPartial: item.hasPartial ?? false,
+      hasAnyReceipt: Boolean(item.hasAnyReceipt),
+      hasPartial: Boolean(item.hasPartial),
       lastReceiptPhotoUrl: item.lastReceiptPhotoUrl ?? null,
     }))
 
@@ -1446,21 +1429,12 @@ export function SalesReportsPage() {
         exportToXlsx(`reporte-ventas-departamentos-${from}-${to}.xlsx`, [
           {
             name: 'Resumen',
-            rows: departmentItems.map((item) => {
-              const paid = item.paidOrdersCount ?? 0
-              const ords = item.ordersCount ?? 0
-              const payLabel = paid === 0 ? 'Pendiente' : paid >= ords ? `Completo ${paid}/${ords}` : `Parcial ${paid}/${ords}`
-              return {
-                Departamento: item.department,
-                Ordenes: item.ordersCount,
-                Cantidad: item.quantity,
-                [`Total (${currency})`]: item.amount,
-                'Estado pago': payLabel,
-                'Fecha pago (última)': item.lastPaidAt ? new Date(item.lastPaidAt).toLocaleDateString('es-BO') : '-',
-                'Métodos de pago': item.paymentModes?.trim() ? item.paymentModes.replace(/CASH/g, 'Efectivo').replace(/TRANSFER_QR/g, 'Transfer./QR').replace(/CHECK/g, 'Cheque') : '-',
-                Comprobante: item.hasAnyReceipt ? 'Sí' : 'No',
-              }
-            }),
+            rows: departmentItems.map((item) => ({
+              Departamento: item.department,
+              Ordenes: item.ordersCount,
+              Cantidad: item.quantity,
+              [`Total (${currency})`]: item.amount,
+            })),
           },
           {
             name: 'Detalle ordenes',
@@ -1499,23 +1473,14 @@ export function SalesReportsPage() {
         exportToXlsx(`reporte-ventas-clientes-${from}-${to}.xlsx`, [
           {
             name: 'Resumen',
-            rows: customerItems.map((item) => {
-              const paid = item.paidOrdersCount ?? 0
-              const ords = item.ordersCount ?? 0
-              const payLabel = paid === 0 ? 'Pendiente' : paid >= ords ? `Completo ${paid}/${ords}` : `Parcial ${paid}/${ords}`
-              return {
-                Cliente: item.customerName,
-                Departamento: item.department ?? '-',
-                Ordenes: item.ordersCount,
-                Cantidad: item.quantity,
-                [`Total (${currency})`]: item.amount,
-                'Estado pago': payLabel,
-                'Fecha pago (última)': item.lastPaidAt ? new Date(item.lastPaidAt).toLocaleDateString('es-BO') : '-',
-                'Métodos de pago': item.paymentModes?.trim() ? item.paymentModes.replace(/CASH/g, 'Efectivo').replace(/TRANSFER_QR/g, 'Transfer./QR').replace(/CHECK/g, 'Cheque') : '-',
-                Comprobante: item.hasAnyReceipt ? 'Sí' : 'No',
-                'Pagos parciales': item.hasPartial ? 'Sí' : 'No',
-              }
-            }),
+            rows: customerItems.map((item) => ({
+              Cliente: item.customerName,
+              Ciudad: item.city ?? '-',
+              Departamento: item.department ?? '-',
+              Ordenes: item.ordersCount,
+              Cantidad: item.quantity,
+              [`Total (${currency})`]: item.amount,
+            })),
           },
           {
             name: 'Detalle ordenes',
@@ -2540,38 +2505,6 @@ export function SalesReportsPage() {
                           )
                         },
                         {
-                          header: 'Pago',
-                          accessor: (r) => (
-                            <div className="text-xs text-slate-600 dark:text-slate-300">
-                              <div>{Number(r.paidOrdersCount ?? 0)}/{Number(r.ordersCount ?? 0)}</div>
-                              {r.lastPaidAt ? <div className="text-[10px]">{new Date(r.lastPaidAt).toLocaleString()}</div> : null}
-                              {r.paymentModes ? <div className="text-[10px]">{r.paymentModes}</div> : null}
-                            </div>
-                          ),
-                        },
-                        {
-                          header: 'Comprobante',
-                          accessor: (r) =>
-                            r.hasAnyReceipt ? (
-                              r.lastReceiptPhotoUrl ? (
-                                <button
-                                  type="button"
-                                  className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setReceiptModalUrl(r.lastReceiptPhotoUrl!)
-                                  }}
-                                >
-                                  Ver
-                                </button>
-                              ) : (
-                                <span className="text-xs text-slate-600 dark:text-slate-300">Sí</span>
-                              )
-                            ) : (
-                              <span className="text-xs text-slate-400">No</span>
-                            ),
-                        },
-                        {
                           header: '% del Total',
                           accessor: (r) => {
                             const total = (byCustomerQuery.data?.items ?? []).reduce((sum, i) => sum + toNumber(i.amount), 0)
@@ -2621,46 +2554,12 @@ export function SalesReportsPage() {
                       </div>
                       <div className="rounded-lg border border-slate-200 dark:border-slate-700">
                         <Table
-                      columns={[
-                        { header: 'Vendedor', accessor: (r) => r.sellerName, width: '30%', className: 'wrap' },
-                        { header: 'Órdenes', accessor: (r) => formatInteger(Number(r.ordersCount ?? 0)), width: '10%' },
-                        { header: 'Unidades', accessor: (r) => formatInteger(toNumber(r.quantity)), width: '10%' },
-                        { header: `Total (${currency})`, accessor: (r) => <span className="font-semibold text-green-600 dark:text-green-400">{money(toNumber(r.amount))}</span>, width: '20%' },
-                        {
-                          header: 'Pago',
-                          width: '16%',
-                          accessor: (r) => (
-                            <div className="text-xs text-slate-600 dark:text-slate-300">
-                              <div>{Number(r.paidOrdersCount ?? 0)}/{Number(r.ordersCount ?? 0)}</div>
-                              {r.lastPaidAt ? <div className="text-[10px]">{new Date(r.lastPaidAt).toLocaleString()}</div> : null}
-                              {r.paymentModes ? <div className="text-[10px]">{r.paymentModes}</div> : null}
-                            </div>
-                          ),
-                        },
-                        {
-                          header: 'Comprobante',
-                          width: '14%',
-                          accessor: (r) =>
-                            r.hasAnyReceipt ? (
-                              r.lastReceiptPhotoUrl ? (
-                                <button
-                                  type="button"
-                                  className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setReceiptModalUrl(r.lastReceiptPhotoUrl!)
-                                  }}
-                                >
-                                  Ver
-                                </button>
-                              ) : (
-                                <span className="text-xs text-slate-600 dark:text-slate-300">Sí</span>
-                              )
-                            ) : (
-                              <span className="text-xs text-slate-400">No</span>
-                            ),
-                        },
-                      ]}
+                          columns={[
+                            { header: 'Vendedor', accessor: (r) => r.sellerName, width: '40%', className: 'wrap' },
+                            { header: 'Órdenes', accessor: (r) => formatInteger(Number(r.ordersCount ?? 0)), width: '15%' },
+                            { header: 'Unidades', accessor: (r) => formatInteger(toNumber(r.quantity)), width: '15%' },
+                            { header: `Total (${currency})`, accessor: (r) => <span className="font-semibold text-green-600 dark:text-green-400">{money(toNumber(r.amount))}</span>, width: '30%' },
+                          ]}
                           data={items}
                           keyExtractor={(r) => r.sellerId ?? r.sellerName}
                         />
@@ -2751,7 +2650,7 @@ export function SalesReportsPage() {
                             {
                               header: '🏅 Departamento',
                               className: 'wrap',
-                              width: '24%',
+                              width: '28%',
                               accessor: (r, idx) => (
                                 <div className="flex items-center gap-2">
                                   {idx < 3 && <span className="text-lg">{['🥇', '🥈', '🥉'][idx]}</span>}
@@ -2759,71 +2658,37 @@ export function SalesReportsPage() {
                                 </div>
                               ),
                             },
-                            { header: '📋 Órdenes', width: '10%', accessor: (r) => String(r.ordersCount) },
-                            { header: '📦 Cantidad', width: '12%', accessor: (r) => formatInteger(toNumber(r.quantity)) },
-                            {
-                              header: `💰 Total (${currency})`,
-                              className: 'wrap',
-                              width: '16%',
-                              accessor: (r) => (
-                                <span className="font-semibold text-green-600 dark:text-green-400">
-                                  {money(toNumber(r.amount))}
-                                </span>
-                              ),
-                            },
-                            {
-                              header: 'Pago',
-                              width: '14%',
-                              accessor: (r) => (
-                                <div className="text-xs text-slate-600 dark:text-slate-300">
-                                  <div>{Number(r.paidOrdersCount ?? 0)}/{Number(r.ordersCount ?? 0)}</div>
-                                  {r.lastPaidAt ? <div className="text-[10px]">{new Date(r.lastPaidAt).toLocaleString()}</div> : null}
-                                  {r.paymentModes ? <div className="text-[10px]">{r.paymentModes}</div> : null}
-                                </div>
-                              ),
-                            },
-                            {
-                              header: 'Comprobante',
-                              width: '10%',
-                              accessor: (r) =>
-                                r.hasAnyReceipt ? (
-                                  r.lastReceiptPhotoUrl ? (
-                                    <button
-                                      type="button"
-                                      className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        setReceiptModalUrl(r.lastReceiptPhotoUrl!)
-                                      }}
-                                    >
-                                      Ver
-                                    </button>
-                                  ) : (
-                                    <span className="text-xs text-slate-600 dark:text-slate-300">Sí</span>
-                                  )
-                                ) : (
-                                  <span className="text-xs text-slate-400">No</span>
-                                ),
-                            },
-                            {
-                              header: '% del Total',
-                              className: 'wrap',
-                              width: '14%',
-                              accessor: (r) => {
-                                const total = (byDepartmentQuery.data?.items ?? []).reduce((sum, i) => sum + toNumber(i.amount), 0)
-                                const pct = total > 0 ? (toNumber(r.amount) / total) * 100 : 0
-                                const pctSafe = Number.isFinite(pct) ? pct : 0
-                                return (
-                                  <div className="flex items-center gap-2">
-                                    <div className="h-2 w-full max-w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                                      <div className="h-full bg-blue-500" style={{ width: `${pctSafe}%` }} />
-                                    </div>
-                                    <span className="text-sm">{pctSafe.toFixed(1)}%</span>
+                          { header: '📋 Órdenes', width: '12%', accessor: (r) => String(r.ordersCount) },
+                          { header: '📦 Cantidad', width: '14%', accessor: (r) => formatInteger(toNumber(r.quantity)) },
+                          {
+                            header: `💰 Total (${currency})`,
+                            className: 'wrap',
+                            width: '20%',
+                            accessor: (r) => (
+                              <span className="font-semibold text-green-600 dark:text-green-400">
+                                {money(toNumber(r.amount))}
+                              </span>
+                            ),
+                          },
+                          {
+                            header: '% del Total',
+                            className: 'wrap',
+                            width: '26%',
+                            accessor: (r) => {
+                              const total = (byDepartmentQuery.data?.items ?? []).reduce((sum, i) => sum + toNumber(i.amount), 0)
+                              const pct = total > 0 ? (toNumber(r.amount) / total) * 100 : 0
+                              const pctSafe = Number.isFinite(pct) ? pct : 0
+                              return (
+                                <div className="flex items-center gap-2">
+                                  <div className="h-2 w-full max-w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                                    <div className="h-full bg-blue-500" style={{ width: `${pctSafe}%` }} />
                                   </div>
-                                )
-                              },
+                                  <span className="text-sm">{pctSafe.toFixed(1)}%</span>
+                                </div>
+                              )
                             },
-                          ]}
+                          },
+                        ]}
                         data={byDepartmentQuery.data?.items ?? []}
                         keyExtractor={(r) => r.department}
                         onRowClick={(r) => openDrillDown('department', r.department, `Órdenes en ${r.department}`)}

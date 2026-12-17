@@ -204,7 +204,17 @@ export function SalesByDepartmentDocument({ title, from, to, currency, statusLab
                         <td className="px-4 py-3 font-mono text-xs">{order.number}</td>
                         <td className="px-4 py-3">{order.customerName}</td>
                         <td className="px-4 py-3">
-                          <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${orderStatusBadgeClass(order.status)}`}>
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                              order.status === 'FULFILLED'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : order.status === 'CANCELLED'
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : order.status === 'CONFIRMED'
+                                    ? 'bg-blue-100 text-blue-800'
+                                    : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
                             {orderStatusLabel(order.status)}
                           </span>
                         </td>
