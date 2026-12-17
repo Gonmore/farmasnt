@@ -162,6 +162,9 @@ export function WarehousesPage() {
       setEditServedDepartmentInput('')
       setServedDeptError('')
     },
+    onError: (err: any) => {
+      setServedDeptError(err?.message || 'No se pudo guardar la sucursal.')
+    },
   })
 
   const createWarehouseMutation = useMutation({

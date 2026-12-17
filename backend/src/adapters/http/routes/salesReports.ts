@@ -502,7 +502,7 @@ export async function registerSalesReportRoutes(app: FastifyInstance): Promise<v
               AND sm2."referenceId" = so."number"
               AND sm2."fromLocationId" = ${locationId ?? null}
           ))
-        GROUP BY c.id, c.name, c.city, c."department"
+        GROUP BY COALESCE(NULLIF(so."deliveryDepartment", ''), NULLIF(c."department", ''), 'Sin departamento')
         ORDER BY sum(sol.quantity * sol."unitPrice") DESC NULLS LAST
       `
 

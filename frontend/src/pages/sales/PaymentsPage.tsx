@@ -726,7 +726,7 @@ export function PaymentsPage() {
                       'Método de pago': paymentMethodLabelShort(o.paymentMethod ?? o.paymentReceiptType),
                       'Fecha de pago': o.paymentDate ? new Date(o.paymentDate).toLocaleDateString('es-BO') : (o.paidAt ? new Date(o.paidAt).toLocaleDateString('es-BO') : '-'),
                       Comprobante: o.hasReceipt ? 'Sí' : 'No',
-                      Estado: o.remaining === 0 ? 'COMPLETO' : 'PARCIAL',
+                      Estado: o.remaining === 0 ? 'COMPLETO' : o.paidAmount > 0 ? 'PARCIAL' : 'PENDIENTE',
                     }))
                     exportToXlsx(`pagos-mensuales-${data.year}-${data.month.toString().padStart(2, '0')}.xlsx`, [
                       { name: 'Detalle', rows },
@@ -1182,7 +1182,7 @@ function MonthlyReportResult({ data, currency }: { data: PaymentsMonthlyResponse
                   <td className="px-2 py-2 text-slate-700 dark:text-slate-300">{paymentMethodLabelShort(o.paymentMethod ?? o.paymentReceiptType)}</td>
                   <td className="px-2 py-2 text-slate-600 dark:text-slate-400">{o.paymentDate ? new Date(o.paymentDate).toLocaleDateString('es-BO') : (o.paidAt ? new Date(o.paidAt).toLocaleDateString('es-BO') : '-')}</td>
                   <td className="px-2 py-2 text-center text-slate-600 dark:text-slate-400">{o.hasReceipt ? 'Sí' : 'No'}</td>
-                  <td className="px-2 py-2 text-slate-600 dark:text-slate-400">{o.remaining === 0 ? 'COMPLETO' : 'PARCIAL'}</td>
+                  <td className="px-2 py-2 text-slate-600 dark:text-slate-400">{o.remaining === 0 ? 'COMPLETO' : o.paidAmount > 0 ? 'PARCIAL' : 'PENDIENTE'}</td>
                 </tr>
               ))}
             </tbody>
