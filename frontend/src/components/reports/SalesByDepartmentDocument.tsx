@@ -25,6 +25,9 @@ export type SalesByDepartmentDocumentOrder = {
   createdAt: string
   deliveredAt: string | null
   paidAt: string | null
+  paymentMethod?: string | null
+  paymentReceiptType?: string | null
+  paymentReceiptPhotoUrl?: string | null
 }
 
 export type SalesByDepartmentDocumentDetail = {
@@ -194,8 +197,8 @@ export function SalesByDepartmentDocument({ title, from, to, currency, statusLab
                       <th className="w-[14%] px-4 py-3">Estado</th>
                       <th className="w-[14%] px-4 py-3 text-right">Total</th>
                       <th className="w-[14%] px-4 py-3">Fecha</th>
-                      <th className="w-[9%] px-4 py-3 text-center">Entrega</th>
-                      <th className="w-[9%] px-4 py-3 text-center">Pago</th>
+                      <th className="w-[14%] px-4 py-3">Método de pago</th>
+                      <th className="w-[8%] px-4 py-3 text-center">Pago</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -220,7 +223,12 @@ export function SalesByDepartmentDocument({ title, from, to, currency, statusLab
                         </td>
                         <td className="px-4 py-3 text-right font-semibold text-emerald-700 tabular-nums">{money(order.total)} {currency}</td>
                       <td className="px-4 py-3">{new Date(order.createdAt).toLocaleDateString()}</td>
-                      <td className="px-4 py-3 text-center">{order.deliveredAt ? 'Si' : 'No'}</td>
+                      <td className="px-4 py-3">
+                        <span>{paymentModeShort(order.paymentMethod ?? order.paymentReceiptType ?? null)}</span>
+                        {order.paymentReceiptPhotoUrl ? (
+                          <a href={order.paymentReceiptPhotoUrl} target="_blank" rel="noreferrer" className="ml-1 inline-block" title="Ver comprobante">📎</a>
+                        ) : null}
+                      </td>
                       <td className="px-4 py-3 text-center">{order.paidAt ? 'Sí' : 'No'}</td>
                       </tr>
                     ))}

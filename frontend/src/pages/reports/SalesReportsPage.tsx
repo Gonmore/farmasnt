@@ -182,6 +182,9 @@ type OrderDetailItem = {
   createdAt: string
   deliveredAt: string | null
   paidAt: string | null
+  paymentMethod?: string | null
+  paymentReceiptType?: string | null
+  paymentReceiptPhotoUrl?: string | null
   lineQuantity: number | null
   lineTotal: number | null
 }
@@ -3708,8 +3711,20 @@ export function SalesReportsPage() {
                               accessor: (o) => <span className="font-semibold text-green-600 dark:text-green-400">{money(o.total || 0)}</span>,
                               width: '13%'
                             },
-                            { header: 'Entrega', accessor: (o) => o.deliveredAt ? 'Sí' : 'Pendiente', width: '11%' },
-                            { header: 'Pago', accessor: (o) => o.paidAt ? 'Sí' : 'Pendiente', width: '11%' },
+                            {
+                      header: 'Método de pago',
+                      accessor: (o) => {
+                        const method = (o.paymentMethod ?? o.paymentReceiptType ?? '').trim()
+                        const label = method === 'CASH' ? 'Efectivo' : method === 'TRANSFER_QR' ? 'Transfer./QR' : method === 'CHECK' ? 'Cheque' : (method || '-')
+                        return o.paymentReceiptPhotoUrl ? (
+                          <a href={o.paymentReceiptPhotoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:underline" title="Ver comprobante">
+                            <span>{label}</span><span>📎</span>
+                          </a>
+                        ) : label
+                      },
+                      width: '14%',
+                    },
+                            { header: 'Pago', accessor: (o) => o.paidAt ? 'Sí' : 'Pendiente', width: '9%' },
                           ]}
                           data={items}
                           keyExtractor={(o) => o.id}

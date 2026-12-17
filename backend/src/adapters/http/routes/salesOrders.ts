@@ -815,6 +815,11 @@ export async function registerSalesOrderRoutes(app: FastifyInstance): Promise<vo
           deliveryMapsUrl: true,
           customer: { select: { id: true, name: true } },
           quote: { select: { id: true, number: true } },
+          payments: {
+            select: { paymentMode: true, paymentReceiptType: true, paymentReceiptPhotoUrl: true, createdAt: true },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
           lines: {
             select: {
               quantity: true,
@@ -846,6 +851,9 @@ export async function registerSalesOrderRoutes(app: FastifyInstance): Promise<vo
         deliveredAt: o.deliveredAt ? o.deliveredAt.toISOString() : null,
         paidAt: o.paidAt ? o.paidAt.toISOString() : null,
         paidAmount: Number(o.paidAmount ?? 0),
+        paymentMethod: o.payments?.[0]?.paymentMode ?? null,
+        paymentReceiptType: o.payments?.[0]?.paymentReceiptType ?? null,
+        paymentReceiptPhotoUrl: o.payments?.[0]?.paymentReceiptPhotoUrl ?? null,
         deliveryDate: o.deliveryDate ? o.deliveryDate.toISOString() : null,
         deliveryCity: o.deliveryCity,
         deliveryDepartment: o.deliveryDepartment,
