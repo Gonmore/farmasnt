@@ -782,6 +782,9 @@ export function SalesReportsPage() {
             createdAt: order.createdAt,
             deliveredAt: order.deliveredAt,
             paidAt: order.paidAt,
+            paymentMethod: order.paymentMethod ?? null,
+            paymentReceiptType: order.paymentReceiptType ?? null,
+            paymentReceiptPhotoUrl: order.paymentReceiptPhotoUrl ?? null,
           })),
         }
       }),
@@ -822,6 +825,9 @@ export function SalesReportsPage() {
             createdAt: order.createdAt,
             deliveredAt: order.deliveredAt,
             paidAt: order.paidAt,
+            paymentMethod: order.paymentMethod ?? null,
+            paymentReceiptType: order.paymentReceiptType ?? null,
+            paymentReceiptPhotoUrl: order.paymentReceiptPhotoUrl ?? null,
           })),
         }
       }),
@@ -867,6 +873,9 @@ export function SalesReportsPage() {
             createdAt: order.createdAt,
             deliveredAt: order.deliveredAt,
             paidAt: order.paidAt,
+            paymentMethod: order.paymentMethod ?? null,
+            paymentReceiptType: order.paymentReceiptType ?? null,
+            paymentReceiptPhotoUrl: order.paymentReceiptPhotoUrl ?? null,
           })),
         }
       }),
@@ -913,6 +922,9 @@ export function SalesReportsPage() {
             createdAt: order.createdAt,
             deliveredAt: order.deliveredAt,
             paidAt: order.paidAt,
+            paymentMethod: order.paymentMethod ?? null,
+            paymentReceiptType: order.paymentReceiptType ?? null,
+            paymentReceiptPhotoUrl: order.paymentReceiptPhotoUrl ?? null,
           })),
         }
       }),
