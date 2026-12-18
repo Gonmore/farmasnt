@@ -854,6 +854,7 @@ export async function registerSalesOrderRoutes(app: FastifyInstance): Promise<vo
         paymentMethod: o.payments?.[0]?.paymentMode ?? null,
         paymentReceiptType: o.payments?.[0]?.paymentReceiptType ?? null,
         paymentReceiptPhotoUrl: o.payments?.[0]?.paymentReceiptPhotoUrl ?? null,
+        lastPaymentAt: o.payments?.[0]?.createdAt ? o.payments[0].createdAt.toISOString() : (o.paidAt ? o.paidAt.toISOString() : null),
         deliveryDate: o.deliveryDate ? o.deliveryDate.toISOString() : null,
         deliveryCity: o.deliveryCity,
         deliveryDepartment: o.deliveryDepartment,

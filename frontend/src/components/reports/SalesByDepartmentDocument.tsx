@@ -22,9 +22,11 @@ export type SalesByDepartmentDocumentOrder = {
   status: string
   customerName: string
   total: number
+  paidAmount?: number
   createdAt: string
   deliveredAt: string | null
   paidAt: string | null
+  lastPaymentAt?: string | null
   paymentMethod?: string | null
   paymentReceiptType?: string | null
   paymentReceiptPhotoUrl?: string | null
@@ -193,16 +195,21 @@ export function SalesByDepartmentDocument({ title, from, to, currency, statusLab
                   <thead>
                     <tr className="border-b border-slate-200 bg-white text-left text-xs uppercase tracking-wider text-slate-500">
                       <th className="w-[12%] px-4 py-3">Orden</th>
-                      <th className="w-[28%] px-4 py-3">Cliente</th>
-                      <th className="w-[14%] px-4 py-3">Estado</th>
-                      <th className="w-[14%] px-4 py-3 text-right">Total</th>
-                      <th className="w-[14%] px-4 py-3">Fecha</th>
-                      <th className="w-[14%] px-4 py-3">Método de pago</th>
-                      <th className="w-[8%] px-4 py-3 text-center">Pago</th>
+                      <th className="w-[24%] px-4 py-3">Cliente</th>
+                      <th className="w-[12%] px-4 py-3">Estado</th>
+                      <th className="w-[14%] px-4 py-3 text-right">Pagado / Total</th>
+                      <th className="w-[10%] px-4 py-3">Fecha</th>
+                      <th className="w-[16%] px-4 py-3">Método de pago</th>
+                      <th className="w-[12%] px-4 py-3">Pago</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {detail.orders.map((order) => (
+                    {detail.orders.map((order) => {
+                      const paidAmt = order.paidAmount ?? (order.paidAt ? order.total : 0)
+                      const remaining = Math.max(0, order.total - paidAmt)
+                      const payState = remaining <= 0.00001 ? 'Completo' : paidAmt > 0.00001 ? 'Parcial' : 'Pendiente'
+                      const lastPay = order.lastPaymentAt ?? order.paidAt
+                      return (
                       <tr key={order.id} className="border-b border-slate-100 align-top">
                         <td className="px-4 py-3 font-mono text-xs">{order.number}</td>
                         <td className="px-4 py-3">{order.customerName}</td>
@@ -221,17 +228,21 @@ export function SalesByDepartmentDocument({ title, from, to, currency, statusLab
                             {orderStatusLabel(order.status)}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold text-emerald-700 tabular-nums">{money(order.total)} {currency}</td>
+                        <td className="px-4 py-3 text-right font-semibold text-emerald-700 tabular-nums">{money(paidAmt)} / {money(order.total)} {currency}</td>
                       <td className="px-4 py-3">{new Date(order.createdAt).toLocaleDateString()}</td>
                       <td className="px-4 py-3">
-                        <span>{paymentModeShort(order.paymentMethod ?? order.paymentReceiptType ?? null)}</span>
+                        <div>{paymentModeShort(order.paymentMethod ?? order.paymentReceiptType ?? null)}</div>
+                        {lastPay && <div className="text-xs text-slate-500">{new Date(lastPay).toLocaleDateString()}</div>}
                         {order.paymentReceiptPhotoUrl ? (
-                          <a href={order.paymentReceiptPhotoUrl} target="_blank" rel="noreferrer" className="ml-1 inline-block" title="Ver comprobante">📎</a>
+                          <a href={order.paymentReceiptPhotoUrl} target="_blank" rel="noreferrer" className="inline-block text-xs text-blue-600" title="Ver comprobante">📎 comprobante</a>
                         ) : null}
                       </td>
-                      <td className="px-4 py-3 text-center">{order.paidAt ? 'Sí' : 'No'}</td>
+                      <td className="px-4 py-3">
+                        <div>{payState}</div>
+                        {payState === 'Parcial' && <div className="text-xs text-slate-500">Saldo: {money(remaining)} {currency}</div>}
+                      </td>
                       </tr>
-                    ))}
+                    )})}
                   </tbody>
                 </table>
               )}

@@ -179,9 +179,11 @@ type OrderDetailItem = {
   deliveryDepartment?: string | null
   processedBy?: string | null
   total: number
+  paidAmount?: number
   createdAt: string
   deliveredAt: string | null
   paidAt: string | null
+  lastPaymentAt?: string | null
   paymentMethod?: string | null
   paymentReceiptType?: string | null
   paymentReceiptPhotoUrl?: string | null
@@ -779,9 +781,11 @@ export function SalesReportsPage() {
             status: order.status,
             customerName: order.customerName,
             total: order.total || 0,
+            paidAmount: Number(order.paidAmount ?? 0),
             createdAt: order.createdAt,
             deliveredAt: order.deliveredAt,
             paidAt: order.paidAt,
+            lastPaymentAt: order.lastPaymentAt ?? order.paidAt ?? null,
             paymentMethod: order.paymentMethod ?? null,
             paymentReceiptType: order.paymentReceiptType ?? null,
             paymentReceiptPhotoUrl: order.paymentReceiptPhotoUrl ?? null,
@@ -3717,26 +3721,47 @@ export function SalesReportsPage() {
                               },
                               width: '16%'
                             },
-                            { header: 'Vendedor', accessor: (o) => (o as any).processedBy ?? '-', width: '14%', className: 'wrap' },
+                            { header: 'Vendedor', accessor: (o) => (o as any).processedBy ?? '-', width: '12%', className: 'wrap' },
                             { 
-                              header: `Total (${currency})`, 
-                              accessor: (o) => <span className="font-semibold text-green-600 dark:text-green-400">{money(o.total || 0)}</span>,
-                              width: '13%'
+                              header: `Pagado / Total (${currency})`, 
+                              accessor: (o) => {
+                                const paid = Number((o as any).paidAmount ?? 0)
+                                return <span className="font-semibold text-green-600 dark:text-green-400 tabular-nums">{money(paid)} / {money(o.total || 0)}</span>
+                              },
+                              width: '14%'
                             },
                             {
                       header: 'Método de pago',
                       accessor: (o) => {
                         const method = (o.paymentMethod ?? o.paymentReceiptType ?? '').trim()
                         const label = method === 'CASH' ? 'Efectivo' : method === 'TRANSFER_QR' ? 'Transfer./QR' : method === 'CHECK' ? 'Cheque' : (method || '-')
-                        return o.paymentReceiptPhotoUrl ? (
-                          <a href={o.paymentReceiptPhotoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:underline" title="Ver comprobante">
-                            <span>{label}</span><span>📎</span>
-                          </a>
-                        ) : label
+                        const lastPay = (o as any).lastPaymentAt ?? o.paidAt
+                        return (
+                          <div>
+                            <div className="flex items-center gap-1">
+                              <span>{label}</span>
+                              {o.paymentReceiptPhotoUrl ? (
+                                <a href={o.paymentReceiptPhotoUrl} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline" title="Ver comprobante">📎</a>
+                              ) : null}
+                            </div>
+                            {lastPay && <div className="text-xs text-slate-500 dark:text-slate-400">{new Date(lastPay).toLocaleDateString()}</div>}
+                          </div>
+                        )
                       },
                       width: '14%',
                     },
-                            { header: 'Pago', accessor: (o) => o.paidAt ? 'Sí' : 'Pendiente', width: '9%' },
+                            { header: 'Pago', accessor: (o) => {
+                                const paid = Number((o as any).paidAmount ?? 0)
+                                const total = Number(o.total ?? 0)
+                                const remaining = Math.max(0, total - paid)
+                                const state = remaining <= 0.00001 ? 'Completo' : paid > 0.00001 ? 'Parcial' : 'Pendiente'
+                                return (
+                                  <div>
+                                    <div>{state}</div>
+                                    {state === 'Parcial' && <div className="text-xs text-slate-500 dark:text-slate-400">Saldo: {money(remaining)} {currency}</div>}
+                                  </div>
+                                )
+                              }, width: '11%' },
                           ]}
                           data={items}
                           keyExtractor={(o) => o.id}
