@@ -151,7 +151,7 @@ export function WarehousesPage() {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['warehouses'] })
+      queryClient.invalidateQueries({ queryKey: ['warehouses', take, cursor] })
       setEditingWarehouse(null)
       setEditName('')
       setEditCity('')
@@ -176,7 +176,7 @@ export function WarehousesPage() {
       })
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['warehouses'] })
+      queryClient.invalidateQueries({ queryKey: ['warehouses', take, cursor] })
       setShowCreate(false)
       setCreateCode('')
       setCreateName('')

@@ -104,7 +104,7 @@ export async function registerWarehouseRoutes(app: FastifyInstance): Promise<voi
         : []
 
       const totalByWarehouseId = new Map((totals ?? []).map((r) => [r.warehouseId, String(r.quantity ?? '0')]))
-      const itemsWithTotals = items.map((w) => ({ ...w, totalQuantity: totalByWarehouseId.get(w.id) ?? '0', servedDepartments: w.servedDepartments.map((sc) => sc.department) }))
+      const itemsWithTotals = items.map((w) => ({ ...w, totalQuantity: totalByWarehouseId.get(w.id) ?? '0', servedDepartments: w.servedDepartments.filter((sc) => sc.isActive).map((sc) => sc.department) }))
 
       const nextCursor = items.length === parsed.data.take ? items[items.length - 1]!.id : null
       return reply.send({ items: itemsWithTotals, nextCursor })
